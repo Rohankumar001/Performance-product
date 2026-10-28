@@ -24,3 +24,4 @@ def get_lock_waits_query() -> str:
         JOIN information_schema.INNODB_TRX b ON b.trx_id = w.blocking_trx_id
         JOIN information_schema.INNODB_LOCKS l ON l.lock_id = w.requested_lock_id;
     """
+

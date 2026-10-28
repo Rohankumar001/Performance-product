@@ -19,3 +19,4 @@ defineProps({
     {{ severity }}
   </span>
 </template>
+

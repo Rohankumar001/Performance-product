@@ -1,3 +1,5 @@
+
+
 import glob
 import json
 import os
@@ -12,7 +14,6 @@ def scheduled_refresh():
         check_all_apps()
     except Exception as e:
         frappe.log_error(title="DeployTrace scheduled refresh failed", message=str(e))
-
 
 
 def check_all_apps() -> dict:
@@ -33,10 +34,6 @@ def check_all_apps() -> dict:
         "overall": overall_status,
         "apps": app_statuses,
     }
-
-
-run_all_checks = check_all_apps
-
 
 
 def check_single_app(app: str) -> dict:

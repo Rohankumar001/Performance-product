@@ -13,3 +13,4 @@ def check_admission(max_cpu_pct: float = 90.0, max_ram_pct: float = 95.0) -> boo
     except Exception:
         pass
     return True
+

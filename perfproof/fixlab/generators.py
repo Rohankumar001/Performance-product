@@ -79,3 +79,4 @@ def generate_rule_based_fix(finding_dict: dict, file_content: str) -> dict | Non
         }
 
     return None
+

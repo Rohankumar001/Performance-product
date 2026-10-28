@@ -114,3 +114,4 @@ def calculate_capacity_plan(run_name: str | None = None) -> dict:
         "ladder": ladder,
         "sizing": sizing,
     }
+

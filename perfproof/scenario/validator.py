@@ -18,3 +18,4 @@ def validate_scenario(data: dict) -> tuple[bool, str | None]:
         return False, f"Validation error at {'/'.join(str(v) for v in err.path)}: {err.message}"
     except Exception as e:
         return False, str(e)
+

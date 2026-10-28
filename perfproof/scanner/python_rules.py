@@ -212,3 +212,4 @@ def run_python_scan(apps: list[str] | None = None) -> list[dict]:
                     except Exception:
                         continue
     return findings
+

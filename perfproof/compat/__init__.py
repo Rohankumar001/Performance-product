@@ -8,3 +8,4 @@ def get_frappe_major_version() -> int:
         return int(version_str.split(".")[0])
     except (ValueError, IndexError):
         return 16
+

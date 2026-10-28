@@ -66,3 +66,4 @@ def save_settings(settings: dict | None = None):
     doc.save()
     frappe.db.commit()
     return {"message": "Settings updated successfully", "status": "ok"}
+

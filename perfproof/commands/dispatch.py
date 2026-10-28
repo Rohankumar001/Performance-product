@@ -85,3 +85,4 @@ def dispatch(action: str, run: str | None = None, profile: str = "medium"):
 
     else:
         click.echo(f"Unknown action: {action}")
+

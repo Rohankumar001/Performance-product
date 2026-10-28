@@ -106,3 +106,4 @@ def get_ai_provider() -> AIProvider | None:
         return OllamaProvider(host=host, model=model or "codellama")
 
     return None
+

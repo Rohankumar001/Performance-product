@@ -27,3 +27,4 @@ def fingerprint(query: str) -> tuple[str, str]:
     fp_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
 
     return (fp_hash, normalized)
+

@@ -21,3 +21,4 @@ def sample_system_metrics() -> dict:
         "ram_used_gb": round((ram.total - ram.available) / (1024**3), 2),
         "db_threads_running": db_threads,
     }
+

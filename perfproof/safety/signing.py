@@ -21,3 +21,4 @@ def verify_signature(run_id: str, signature: str | None) -> bool:
 
     expected = generate_signature(run_id, token)
     return hmac.compare_digest(expected, signature)
+

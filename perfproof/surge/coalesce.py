@@ -39,3 +39,4 @@ def single_flight(key: str, fn: Callable[[], Any], ttl_sec: float = 2.0) -> Any:
         time.sleep(0.05)
         with _lock:
             _in_flight.pop(key, None)
+

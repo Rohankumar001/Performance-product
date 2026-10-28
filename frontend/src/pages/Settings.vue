@@ -146,3 +146,4 @@ onMounted(loadSettings)
     </div>
   </div>
 </template>
+

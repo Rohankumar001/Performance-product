@@ -126,3 +126,4 @@ class SteppedShape(LoadTestShape):
         if idx >= len(self.steps):
             return None
         return self.steps[idx], self.rate
+

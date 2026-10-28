@@ -10,3 +10,4 @@ def before_job(job=None):
 def after_job(job=None):
     """Trace RQ background job completion."""
     pass
+

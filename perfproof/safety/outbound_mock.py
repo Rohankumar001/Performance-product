@@ -47,3 +47,4 @@ def install_once():
     """Install outbound mock patch on requests Session."""
     if requests.sessions.Session.request is not _patched:
         requests.sessions.Session.request = _patched
+

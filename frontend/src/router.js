@@ -20,6 +20,7 @@ const routes = [
   { path: '/runs', name: 'Runs', component: Runs },
   { path: '/runs/:name', name: 'RunLive', component: RunLive },
   { path: '/findings', name: 'Findings', component: Findings },
+  { path: '/insights', redirect: '/findings' },
   { path: '/fixlab', name: 'FixLab', component: FixLab },
   { path: '/capacity', name: 'Capacity', component: Capacity },
   { path: '/reports', name: 'Reports', component: Reports },

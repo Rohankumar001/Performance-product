@@ -71,3 +71,4 @@ export const api = {
   getSettings: () => callApi('admin.get_settings'),
   saveSettings: (settings) => callApi('admin.save_settings', { settings }),
 }
+

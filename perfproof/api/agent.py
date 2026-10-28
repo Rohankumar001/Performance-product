@@ -146,3 +146,4 @@ def finish_run(run_id: str, summary: dict | str | None = None):
     run_all_insights(run_id)
 
     return {"status": "completed", "run": run_id}
+

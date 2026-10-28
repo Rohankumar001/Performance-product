@@ -121,3 +121,4 @@ def after_request(response=None, request=None):
     trace.finish(status=status)
     push_request(trace)
     frappe.local.perfproof = None
+

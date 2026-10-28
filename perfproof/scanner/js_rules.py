@@ -59,3 +59,4 @@ def scan_js_code(code: str, source_name: str, app_name: str = "Client Script") -
             )
 
     return findings
+

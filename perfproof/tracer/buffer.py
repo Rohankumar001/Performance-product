@@ -49,3 +49,4 @@ def push_request(trace):
     except Exception as e:
         # Tracer must never break the client request
         frappe.log_error(title="Failed to push request trace to Redis buffer", message=str(e))
+

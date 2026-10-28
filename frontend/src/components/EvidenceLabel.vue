@@ -19,3 +19,4 @@ defineProps({
     {{ label }}
   </span>
 </template>
+

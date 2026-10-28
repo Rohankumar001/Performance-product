@@ -116,3 +116,4 @@ def scan_db_customizations() -> list[dict]:
             )
 
     return findings
+

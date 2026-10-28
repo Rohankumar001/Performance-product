@@ -26,3 +26,4 @@ def assert_stage_site():
                 _("This site matches a configured production host ({0}). Load testing blocked.").format(host),
                 PerfProofBlocked,
             )
+

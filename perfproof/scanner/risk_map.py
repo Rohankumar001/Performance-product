@@ -109,3 +109,4 @@ def compute_module_risk_map(scan_items: list[dict] | None = None) -> list[dict]:
 
     results.sort(key=lambda x: x["risk_score"], reverse=True)
     return results
+

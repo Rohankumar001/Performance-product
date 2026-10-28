@@ -98,3 +98,4 @@ class USLModel:
             return 9999.0
         calc_latency = (users / throughput) * 1000.0
         return max(base_latency_ms, calc_latency)
+

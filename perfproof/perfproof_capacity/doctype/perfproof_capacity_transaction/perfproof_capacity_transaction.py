@@ -4,3 +4,4 @@ from frappe.model.document import Document
 
 class PerfProofCapacityTransaction(Document):
     pass
+

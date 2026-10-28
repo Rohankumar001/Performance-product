@@ -16,3 +16,4 @@ dependencies = [
 
 [project.scripts]
 perfproof-runner = "perfproof_runner.cli:main"
+

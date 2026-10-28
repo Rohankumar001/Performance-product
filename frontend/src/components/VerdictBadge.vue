@@ -19,3 +19,4 @@ defineProps({
     {{ verdict }}
   </span>
 </template>
+

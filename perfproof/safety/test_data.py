@@ -63,3 +63,4 @@ def purge_run_docs(run_id: str) -> int:
     frappe.db.delete("PerfProof Created Doc", {"run": run_id})
     frappe.db.commit()
     return deleted_count
+
