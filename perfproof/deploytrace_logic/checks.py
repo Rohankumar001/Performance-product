@@ -126,3 +126,6 @@ def check_assets_built(app_root: str, app: str) -> bool:
     if not os.path.exists(public_dir):
         return True
     return True
+
+
+run_all_checks = check_all_apps
