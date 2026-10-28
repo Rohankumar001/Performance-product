@@ -1,0 +1,55 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "role_key",
+    "label",
+    "users_at_peak",
+    "template_user",
+    "flow"
+  ],
+  "fields": [
+    {
+      "fieldname": "role_key",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Role Key",
+      "reqd": 1
+    },
+    {
+      "fieldname": "label",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Display Label"
+    },
+    {
+      "default": "10",
+      "fieldname": "users_at_peak",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Users at Peak"
+    },
+    {
+      "fieldname": "template_user",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Template User",
+      "options": "User"
+    },
+    {
+      "fieldname": "flow",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Assigned Flow",
+      "options": "PerfProof Flow"
+    }
+  ],
+  "istable": 1,
+  "module": "PerfProof Scenario",
+  "name": "PerfProof Role Mix",
+  "owner": "Administrator",
+  "permissions": []
+}

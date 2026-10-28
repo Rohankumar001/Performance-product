@@ -1,0 +1,115 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "stage_no",
+    "users",
+    "duration_sec",
+    "requests",
+    "rps",
+    "p50_ms",
+    "p95_ms",
+    "p99_ms",
+    "error_pct",
+    "passed_sla",
+    "cpu_app_pct",
+    "cpu_db_pct",
+    "ram_pct",
+    "queue_wait_pct",
+    "lock_waits"
+  ],
+  "fields": [
+    {
+      "fieldname": "stage_no",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Stage #"
+    },
+    {
+      "fieldname": "users",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Concurrent Users"
+    },
+    {
+      "fieldname": "duration_sec",
+      "fieldtype": "Int",
+      "label": "Duration (s)"
+    },
+    {
+      "fieldname": "requests",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Total Requests"
+    },
+    {
+      "fieldname": "rps",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "Throughput (req/s)"
+    },
+    {
+      "fieldname": "p50_ms",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "p50 (ms)"
+    },
+    {
+      "fieldname": "p95_ms",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "p95 (ms)"
+    },
+    {
+      "fieldname": "p99_ms",
+      "fieldtype": "Float",
+      "label": "p99 (ms)"
+    },
+    {
+      "fieldname": "error_pct",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "Error %"
+    },
+    {
+      "default": "1",
+      "fieldname": "passed_sla",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Met SLA"
+    },
+    {
+      "fieldname": "cpu_app_pct",
+      "fieldtype": "Float",
+      "label": "App CPU %"
+    },
+    {
+      "fieldname": "cpu_db_pct",
+      "fieldtype": "Float",
+      "label": "DB CPU %"
+    },
+    {
+      "fieldname": "ram_pct",
+      "fieldtype": "Float",
+      "label": "RAM %"
+    },
+    {
+      "fieldname": "queue_wait_pct",
+      "fieldtype": "Float",
+      "label": "Queue Wait %"
+    },
+    {
+      "fieldname": "lock_waits",
+      "fieldtype": "Int",
+      "label": "Lock Waits"
+    }
+  ],
+  "istable": 1,
+  "module": "PerfProof Analysis",
+  "name": "PerfProof Run Stage",
+  "owner": "Administrator",
+  "permissions": []
+}

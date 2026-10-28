@@ -1,0 +1,113 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "hash",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "run",
+    "stage_no",
+    "fingerprint_hash",
+    "app",
+    "callsite_file",
+    "callsite_line",
+    "count",
+    "total_ms",
+    "p95_ms",
+    "rows_examined_est",
+    "normalized_sql",
+    "explain_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "run",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Run ID",
+      "reqd": 1
+    },
+    {
+      "fieldname": "stage_no",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Stage #"
+    },
+    {
+      "fieldname": "fingerprint_hash",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Fingerprint Hash"
+    },
+    {
+      "fieldname": "app",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "App"
+    },
+    {
+      "fieldname": "callsite_file",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Callsite File"
+    },
+    {
+      "fieldname": "callsite_line",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Line #"
+    },
+    {
+      "fieldname": "count",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Executions"
+    },
+    {
+      "fieldname": "total_ms",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "Total Time (ms)"
+    },
+    {
+      "fieldname": "p95_ms",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "p95 (ms)"
+    },
+    {
+      "fieldname": "rows_examined_est",
+      "fieldtype": "Int",
+      "label": "Est. Rows Examined"
+    },
+    {
+      "fieldname": "normalized_sql",
+      "fieldtype": "Small Text",
+      "label": "Normalized SQL (Masked)"
+    },
+    {
+      "fieldname": "explain_json",
+      "fieldtype": "Code",
+      "label": "EXPLAIN Plan JSON",
+      "options": "JSON"
+    }
+  ],
+  "hide_toolbar": 1,
+  "module": "PerfProof Analysis",
+  "name": "PerfProof Query Stat",
+  "naming_rule": "Random",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 0,
+      "print": 0,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "write": 1
+    }
+  ],
+  "track_changes": 0
+}

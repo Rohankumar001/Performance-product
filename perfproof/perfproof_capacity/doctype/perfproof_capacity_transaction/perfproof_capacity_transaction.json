@@ -1,0 +1,44 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "flow_name",
+    "transactions_per_hour",
+    "cost_app_cpu_ms",
+    "cost_db_ms"
+  ],
+  "fields": [
+    {
+      "fieldname": "flow_name",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Business Flow Name",
+      "reqd": 1
+    },
+    {
+      "default": "100",
+      "fieldname": "transactions_per_hour",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Peak Transactions / Hour"
+    },
+    {
+      "fieldname": "cost_app_cpu_ms",
+      "fieldtype": "Float",
+      "label": "App CPU Time (ms/tx)"
+    },
+    {
+      "fieldname": "cost_db_ms",
+      "fieldtype": "Float",
+      "label": "DB Time (ms/tx)"
+    }
+  ],
+  "istable": 1,
+  "module": "PerfProof Capacity",
+  "name": "PerfProof Capacity Transaction",
+  "owner": "Administrator",
+  "permissions": []
+}

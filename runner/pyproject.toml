@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "perfproof-runner"
+version = "1.0.0"
+description = "Locust-based realistic load generator for PerfProof AI"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "locust>=2.20.0",
+    "requests>=2.28.0",
+    "httpx>=0.24.0",
+]
+
+[project.scripts]
+perfproof-runner = "perfproof_runner.cli:main"

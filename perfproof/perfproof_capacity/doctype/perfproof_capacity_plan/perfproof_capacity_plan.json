@@ -1,0 +1,139 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "format:CAP-{####}",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "run",
+    "named_users",
+    "peak_concurrent_users",
+    "stage_safe_users",
+    "stage_break_users",
+    "first_failing_resource",
+    "largest_document_rows",
+    "reports_per_hour",
+    "growth_pct",
+    "workload_source",
+    "transactions_per_hour",
+    "plan_json",
+    "label_legend"
+  ],
+  "fields": [
+    {
+      "fieldname": "run",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Source Run",
+      "options": "PerfProof Run",
+      "reqd": 1
+    },
+    {
+      "fieldname": "named_users",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Total Named Users"
+    },
+    {
+      "fieldname": "peak_concurrent_users",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Target Peak Concurrent Users"
+    },
+    {
+      "fieldname": "stage_safe_users",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Stage Safe Users (MEASURED)"
+    },
+    {
+      "fieldname": "stage_break_users",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Stage Breaking Point (MEASURED)"
+    },
+    {
+      "fieldname": "first_failing_resource",
+      "fieldtype": "Data",
+      "label": "First Failing Resource"
+    },
+    {
+      "default": "100",
+      "fieldname": "largest_document_rows",
+      "fieldtype": "Int",
+      "label": "Largest Document Lines (Rows)"
+    },
+    {
+      "default": "50",
+      "fieldname": "reports_per_hour",
+      "fieldtype": "Int",
+      "label": "Complex Reports Per Hour"
+    },
+    {
+      "default": "20.0",
+      "fieldname": "growth_pct",
+      "fieldtype": "Float",
+      "label": "Annual Growth Assumption (%)"
+    },
+    {
+      "fieldname": "workload_source",
+      "fieldtype": "Small Text",
+      "label": "Workload Data Source (Audit Trail)"
+    },
+    {
+      "fieldname": "transactions_per_hour",
+      "fieldtype": "Table",
+      "label": "Transactions Per Hour",
+      "options": "PerfProof Capacity Transaction"
+    },
+    {
+      "fieldname": "plan_json",
+      "fieldtype": "Code",
+      "label": "Capacity Plan Output JSON",
+      "options": "JSON"
+    },
+    {
+      "default": "MEASURED: Seen directly on stage | CALCULATED: Sized from unit costs via USL | VERIFIED: Confirmed on temporary prod-sized replica",
+      "fieldname": "label_legend",
+      "fieldtype": "Small Text",
+      "label": "Evidence Label Legend"
+    }
+  ],
+  "module": "PerfProof Capacity",
+  "name": "PerfProof Capacity Plan",
+  "naming_rule": "Expression",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "write": 0
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Viewer",
+      "share": 0,
+      "write": 0
+    }
+  ]
+}

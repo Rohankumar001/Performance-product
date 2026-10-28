@@ -1,0 +1,86 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "hash",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "ref_doctype",
+    "module",
+    "risk_score",
+    "customization_depth",
+    "transaction_volume",
+    "avg_child_rows",
+    "hook_count",
+    "finding_weight",
+    "scan"
+  ],
+  "fields": [
+    {
+      "fieldname": "ref_doctype",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "DocType",
+      "reqd": 1
+    },
+    {
+      "fieldname": "module",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Module"
+    },
+    {
+      "fieldname": "risk_score",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "Risk Score (0-100)"
+    },
+    {
+      "fieldname": "customization_depth",
+      "fieldtype": "Float",
+      "label": "Customization Depth Score"
+    },
+    {
+      "fieldname": "transaction_volume",
+      "fieldtype": "Float",
+      "label": "Transaction Volume Score"
+    },
+    {
+      "fieldname": "avg_child_rows",
+      "fieldtype": "Float",
+      "label": "Child Rows Score"
+    },
+    {
+      "fieldname": "hook_count",
+      "fieldtype": "Float",
+      "label": "Hook Count Score"
+    },
+    {
+      "fieldname": "finding_weight",
+      "fieldtype": "Float",
+      "label": "Finding Weight Score"
+    },
+    {
+      "fieldname": "scan",
+      "fieldtype": "Data",
+      "label": "Scan ID"
+    }
+  ],
+  "module": "PerfProof Scanner",
+  "name": "PerfProof Module Risk",
+  "naming_rule": "Random",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 0,
+      "print": 0,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 0,
+      "write": 1
+    }
+  ]
+}

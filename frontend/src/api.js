@@ -1,0 +1,73 @@
+export async function callApi(method, args = {}) {
+  const url = `/api/method/perfproof.api.${method}`
+  const csrfToken = window.csrf_token || (window.boot && window.boot.csrf_token) || ''
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Frappe-CSRF-Token': csrfToken,
+    },
+    body: JSON.stringify(args),
+  })
+
+  if (!response.ok) {
+    let errMessage = 'Request failed'
+    try {
+      const errData = await response.json()
+      errMessage = errData.message || (errData._server_messages && JSON.parse(errData._server_messages)[0]) || errMessage
+    } catch (e) {
+      errMessage = response.statusText
+    }
+    throw new Error(errMessage)
+  }
+
+  const data = await response.json()
+  return data.message
+}
+
+export const api = {
+  // Overview
+  getOverview: () => callApi('dashboard.get_overview'),
+
+  // Scanner
+  getScan: (name) => callApi('dashboard.get_scan', { name }),
+  runScan: (env) => callApi('dashboard.run_scan', { env }),
+  scanDump: (db) => callApi('dashboard.scan_dump', { db }),
+  getRiskMap: (scan) => callApi('dashboard.get_risk_map', { scan }),
+
+  // DeployTrace
+  getDeployTrace: (env) => callApi('dashboard.get_deploytrace', { env }),
+  refreshDeployTrace: (env) => callApi('dashboard.refresh_deploytrace', { env }),
+
+  // Scenarios
+  listScenarios: () => callApi('dashboard.list_scenarios'),
+  saveScenario: (data) => callApi('dashboard.save_scenario', { data }),
+  buildScenarioFromText: (text) => callApi('dashboard.build_scenario', { text }),
+
+  // Runs
+  listRuns: () => callApi('dashboard.list_runs'),
+  getRun: (name) => callApi('dashboard.get_run', { name }),
+  getLiveStats: (run) => callApi('dashboard.get_live_stats', { run }),
+  startRun: (scenario) => callApi('dashboard.start_run', { scenario }),
+  stopRun: (run) => callApi('dashboard.stop_run', { run }),
+
+  // Findings
+  getFindings: (run, filters) => callApi('dashboard.get_findings', { run, filters }),
+  getHookCostMap: (run) => callApi('dashboard.get_hook_cost_map', { run }),
+  getLockMap: (run) => callApi('dashboard.get_lock_map', { run }),
+
+  // Fix Lab
+  getFix: (finding) => callApi('dashboard.get_fix', { finding }),
+  suggestFix: (finding) => callApi('dashboard.suggest_fix', { finding }),
+  verifyFix: (fix) => callApi('dashboard.verify_fix', { fix }),
+
+  // Capacity & Reports
+  getCapacity: (run) => callApi('dashboard.get_capacity', { run }),
+  saveWorkload: (run, workload) => callApi('dashboard.save_workload', { run, workload }),
+  generateReport: (run) => callApi('dashboard.generate_report', { run }),
+
+  // Settings
+  getSettings: () => callApi('admin.get_settings'),
+  saveSettings: (settings) => callApi('admin.save_settings', { settings }),
+}

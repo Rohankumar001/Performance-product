@@ -1,0 +1,78 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "format:DTC-{#####}",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "environment",
+    "checked_on",
+    "overall",
+    "apps"
+  ],
+  "fields": [
+    {
+      "fieldname": "environment",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Environment"
+    },
+    {
+      "fieldname": "checked_on",
+      "fieldtype": "Datetime",
+      "in_list_view": 1,
+      "label": "Checked On"
+    },
+    {
+      "default": "Green",
+      "fieldname": "overall",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Overall Status",
+      "options": "Green\nAmber\nRed"
+    },
+    {
+      "fieldname": "apps",
+      "fieldtype": "Table",
+      "label": "Apps Status",
+      "options": "DeployTrace App Status"
+    }
+  ],
+  "module": "DeployTrace",
+  "name": "DeployTrace Check",
+  "naming_rule": "Expression",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "write": 0
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Viewer",
+      "share": 0,
+      "write": 0
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "format:FND-{#####}",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "title",
+    "run",
+    "insight",
+    "severity",
+    "status",
+    "app",
+    "ref_doctype",
+    "impact_ms_at_peak",
+    "file_path",
+    "line_no",
+    "evidence_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "title",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Finding Title",
+      "reqd": 1
+    },
+    {
+      "fieldname": "run",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Run ID",
+      "reqd": 0
+    },
+    {
+      "fieldname": "insight",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Insight Rule",
+      "options": "Hook Cost\nLock Collision\nConcurrency Sensitivity\nRow Multiplier\nRole Speed\nRepeated Work\nNaming Series\nWorker Wait\nPrint PDF\nQueue Drain\nApp Health\nMissing Index\nQuery In Loop\nScanner\nScanner Rule"
+    },
+    {
+      "default": "Medium",
+      "fieldname": "severity",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Severity",
+      "options": "Critical\nHigh\nMedium\nLow"
+    },
+    {
+      "default": "Open",
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Status",
+      "options": "Open\nFix Suggested\nFix Verified\nNot Faster\nWon't Fix\nResolved"
+    },
+    {
+      "fieldname": "app",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "App"
+    },
+    {
+      "fieldname": "ref_doctype",
+      "fieldtype": "Data",
+      "label": "Target DocType"
+    },
+    {
+      "fieldname": "impact_ms_at_peak",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "Impact at Peak (ms)"
+    },
+    {
+      "fieldname": "file_path",
+      "fieldtype": "Data",
+      "label": "File Path"
+    },
+    {
+      "fieldname": "line_no",
+      "fieldtype": "Int",
+      "label": "Line #"
+    },
+    {
+      "fieldname": "evidence_json",
+      "fieldtype": "Code",
+      "label": "Evidence Data",
+      "options": "JSON"
+    }
+  ],
+  "module": "PerfProof Analysis",
+  "name": "PerfProof Finding",
+  "naming_rule": "Expression",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "create": 1,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "write": 1
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Viewer",
+      "share": 0,
+      "write": 0
+    }
+  ]
+}

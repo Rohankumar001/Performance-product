@@ -1,0 +1,72 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "format:PPU-{####}",
+  "creation": "2026-10-28 17:30:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "user",
+    "role_key",
+    "template_user",
+    "password",
+    "environment",
+    "active"
+  ],
+  "fields": [
+    {
+      "fieldname": "user",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Test User",
+      "options": "User",
+      "reqd": 1
+    },
+    {
+      "fieldname": "role_key",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Role Key"
+    },
+    {
+      "fieldname": "template_user",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Template User (Permissions Copied)",
+      "options": "User"
+    },
+    {
+      "fieldname": "password",
+      "fieldtype": "Password",
+      "label": "Generated Password"
+    },
+    {
+      "fieldname": "environment",
+      "fieldtype": "Data",
+      "label": "Environment"
+    },
+    {
+      "default": "1",
+      "fieldname": "active",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Is Active"
+    }
+  ],
+  "module": "PerfProof Core",
+  "name": "PerfProof Test User",
+  "naming_rule": "Expression",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 1,
+      "write": 1
+    }
+  ]
+}

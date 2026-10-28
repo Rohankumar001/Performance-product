@@ -1,0 +1,130 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "format:SCN-{####}",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "title",
+    "load_profile",
+    "steps_users",
+    "stage_duration_sec",
+    "data_spread",
+    "think_time_min",
+    "think_time_max",
+    "validated",
+    "roles",
+    "plain_description",
+    "scenario_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "title",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Scenario Title",
+      "reqd": 1
+    },
+    {
+      "default": "Stepped",
+      "fieldname": "load_profile",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Load Profile",
+      "options": "Stepped\nConstant\nSpike"
+    },
+    {
+      "default": "10,50,100,200,300",
+      "fieldname": "steps_users",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "User Stages Progression"
+    },
+    {
+      "default": "300",
+      "fieldname": "stage_duration_sec",
+      "fieldtype": "Int",
+      "label": "Stage Hold Duration (seconds)"
+    },
+    {
+      "default": "Realistic (Zipf)",
+      "fieldname": "data_spread",
+      "fieldtype": "Select",
+      "label": "Data Spread Skew",
+      "options": "Realistic (Zipf)\nUniform\nHot-spot"
+    },
+    {
+      "default": "3.0",
+      "fieldname": "think_time_min",
+      "fieldtype": "Float",
+      "label": "Min Think Time (sec)"
+    },
+    {
+      "default": "12.0",
+      "fieldname": "think_time_max",
+      "fieldtype": "Float",
+      "label": "Max Think Time (sec)"
+    },
+    {
+      "default": "0",
+      "fieldname": "validated",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Preflight Validated"
+    },
+    {
+      "fieldname": "roles",
+      "fieldtype": "Table",
+      "label": "Role Mix",
+      "options": "PerfProof Role Mix"
+    },
+    {
+      "fieldname": "plain_description",
+      "fieldtype": "Long Text",
+      "label": "Plain Words Business Description"
+    },
+    {
+      "fieldname": "scenario_json",
+      "fieldtype": "Code",
+      "label": "Compiled Scenario JSON",
+      "options": "JSON"
+    }
+  ],
+  "module": "PerfProof Scenario",
+  "name": "PerfProof Scenario",
+  "naming_rule": "Expression",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "write": 0
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Viewer",
+      "share": 0,
+      "write": 0
+    }
+  ]
+}

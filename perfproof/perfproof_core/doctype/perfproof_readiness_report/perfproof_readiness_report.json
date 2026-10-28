@@ -1,0 +1,121 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "format:RPT-{#####}",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "run",
+    "verdict",
+    "capacity_plan",
+    "open_critical_findings",
+    "verified_fixes",
+    "prepared_by",
+    "approved_by",
+    "verdict_reasons",
+    "executive_summary"
+  ],
+  "fields": [
+    {
+      "fieldname": "run",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Test Run",
+      "options": "PerfProof Run",
+      "reqd": 1
+    },
+    {
+      "default": "Go with conditions",
+      "fieldname": "verdict",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Go-Live Verdict",
+      "options": "Go\nGo with conditions\nNo-Go",
+      "reqd": 1
+    },
+    {
+      "fieldname": "capacity_plan",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Production Capacity Plan",
+      "options": "PerfProof Capacity Plan"
+    },
+    {
+      "default": "0",
+      "fieldname": "open_critical_findings",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Open Critical Risks"
+    },
+    {
+      "default": "0",
+      "fieldname": "verified_fixes",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Verified Fixes"
+    },
+    {
+      "fieldname": "prepared_by",
+      "fieldtype": "Link",
+      "label": "Prepared By",
+      "options": "User"
+    },
+    {
+      "fieldname": "approved_by",
+      "fieldtype": "Link",
+      "label": "Approved By",
+      "options": "User"
+    },
+    {
+      "fieldname": "verdict_reasons",
+      "fieldtype": "Small Text",
+      "label": "Verdict Rationale & Required Conditions"
+    },
+    {
+      "fieldname": "executive_summary",
+      "fieldtype": "Long Text",
+      "label": "Plain Language Executive Summary"
+    }
+  ],
+  "is_submittable": 1,
+  "module": "PerfProof Core",
+  "name": "PerfProof Readiness Report",
+  "naming_rule": "Expression",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 1,
+      "submit": 1,
+      "write": 1
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "submit": 0,
+      "write": 0
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Viewer",
+      "share": 0,
+      "submit": 0,
+      "write": 0
+    }
+  ]
+}

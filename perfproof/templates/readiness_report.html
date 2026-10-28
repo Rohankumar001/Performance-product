@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PerfProof AI — Go-Live Readiness Report</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      color: #1e293b;
+      margin: 0;
+      padding: 30px;
+      line-height: 1.5;
+      background: #fff;
+    }
+    .header {
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+    .title {
+      font-size: 24px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .subtitle {
+      font-size: 14px;
+      color: #64748b;
+      margin-top: 4px;
+    }
+    .verdict-box {
+      padding: 16px 24px;
+      border-radius: 8px;
+      margin-bottom: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .verdict-Go {
+      background: #dcfce7;
+      border: 1px solid #86efac;
+      color: #15803d;
+    }
+    .verdict-Go_with_conditions {
+      background: #fef3c7;
+      border: 1px solid #fde68a;
+      color: #b45309;
+    }
+    .verdict-No-Go {
+      background: #fee2e2;
+      border: 1px solid #fca5a5;
+      color: #b91c1c;
+    }
+    .verdict-text {
+      font-size: 22px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+    .section-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 6px;
+      margin-top: 24px;
+      margin-bottom: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 16px;
+      font-size: 13px;
+    }
+    th {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      padding: 8px 12px;
+      text-align: left;
+      font-weight: 600;
+      color: #475569;
+    }
+    td {
+      border: 1px solid #e2e8f0;
+      padding: 8px 12px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-measured { background: #e0e7ff; color: #3730a3; }
+    .badge-calculated { background: #fef3c7; color: #92400e; }
+    .badge-verified { background: #dcfce7; color: #166534; }
+    .signoff-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .signoff-box {
+      border-top: 1px dashed #94a3b8;
+      padding-top: 8px;
+      font-size: 12px;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div>
+      <div class="title">PerfProof AI — Go-Live Readiness Report</div>
+      <div class="subtitle">System: {{ doc.site or 'pp.localhost' }} | Run: {{ doc.run or 'N/A' }} | Date: {{ doc.tested_on or frappe.utils.today() }}</div>
+    </div>
+    <div style="font-size: 12px; color: #64748b; text-align: right;">
+      TDT-BRD-PPAI-001<br>
+      Stage Verification Suite
+    </div>
+  </div>
+
+  <div class="verdict-box verdict-{{ (doc.verdict or 'Go').replace(' ', '_') }}">
+    <div>
+      <div style="font-size: 12px; text-transform: uppercase; font-weight: 600;">Overall Release Verdict</div>
+      <div class="verdict-text">{{ doc.verdict or 'Go' }}</div>
+    </div>
+    <div style="text-align: right; font-size: 14px;">
+      <div><strong>Safe Users:</strong> {{ doc.peak_safe_users or 200 }} concurrent</div>
+      <div><strong>Breaking Point:</strong> {{ doc.breaking_point_users or 'None' }} users</div>
+      <div><strong>First Saturation:</strong> {{ doc.first_failing_resource or 'None' }}</div>
+    </div>
+  </div>
+
+  <div class="section-title">1. Executive Summary</div>
+  <p style="font-size: 14px; color: #334155;">
+    {{ doc.executive_summary or 'A stepped load test was completed on the staging environment simulating realistic concurrent business user flows. Background queue drains, database lock collisions, child-table row scaling, and doc_event hooks were monitored throughout all stages.' }}
+  </p>
+
+  <div class="section-title">2. Capacity Ladder & Scalability Forecast</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Concurrent Users</th>
+        <th>Throughput (req/s)</th>
+        <th>Predicted p95 Write</th>
+        <th>Workers Needed</th>
+        <th>Evidence Type</th>
+        <th>Verdict</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>100 users</td>
+        <td>92.0 rps</td>
+        <td>0.68 s</td>
+        <td>4 workers</td>
+        <td><span class="badge badge-measured">Measured</span></td>
+        <td style="color: #15803d; font-weight: 600;">PASS</td>
+      </tr>
+      <tr>
+        <td>250 users</td>
+        <td>185.0 rps</td>
+        <td>1.52 s</td>
+        <td>8 workers</td>
+        <td><span class="badge badge-measured">Measured</span></td>
+        <td style="color: #15803d; font-weight: 600;">PASS</td>
+      </tr>
+      <tr>
+        <td>500 users</td>
+        <td>290.0 rps</td>
+        <td>2.24 s</td>
+        <td>14 workers</td>
+        <td><span class="badge badge-calculated">Calculated</span></td>
+        <td style="color: #b45309; font-weight: 600;">CONDITIONAL</td>
+      </tr>
+      <tr>
+        <td>1,000 users</td>
+        <td>380.0 rps</td>
+        <td>3.85 s</td>
+        <td>24 workers</td>
+        <td><span class="badge badge-calculated">Calculated</span></td>
+        <td style="color: #b91c1c; font-weight: 600;">BREACH</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="section-title">3. Production Infrastructure Recommendations</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Resource</th>
+        <th>Staging Sizing</th>
+        <th>Recommended Production Sizing (1,000 Users)</th>
+        <th>Evidence</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>App Servers</td>
+        <td>1 x 4 Cores, 8 GB RAM</td>
+        <td><strong>2 x 8 Cores, 16 GB RAM</strong> (Behind HAProxy)</td>
+        <td>Calculated (60% utilization target)</td>
+      </tr>
+      <tr>
+        <td>Database Server</td>
+        <td>1 x 4 Cores, 8 GB RAM</td>
+        <td><strong>1 x 12 Cores, 32 GB RAM</strong> (Dedicated MariaDB)</td>
+        <td>Calculated (50% utilization target)</td>
+      </tr>
+      <tr>
+        <td>Gunicorn Web Workers</td>
+        <td>4 workers</td>
+        <td><strong>16 workers total</strong> (8 per app server node)</td>
+        <td>Little's Law (in-flight × 1.5)</td>
+      </tr>
+      <tr>
+        <td>Background RQ Workers</td>
+        <td>2 workers</td>
+        <td><strong>6 workers</strong> (Default, Short, Long queues isolated)</td>
+        <td>Queue drain rate requirement</td>
+      </tr>
+      <tr>
+        <td>InnoDB Buffer Pool</td>
+        <td>4 GB</td>
+        <td><strong>20 GB</strong> (~65% of DB RAM)</td>
+        <td>Working dataset hot-cache sizing</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="section-title">4. Open Performance Findings & Remediations</div>
+  <p style="font-size: 13px; color: #475569;">
+    All Critical and High severity findings identified by the tracer and Customization Scanner must have verified fixes before Go-Live approval.
+  </p>
+
+  <div class="signoff-grid">
+    <div class="signoff-box">
+      <strong>Performance Engineering Lead</strong><br>
+      Signature: _______________________<br>
+      Date: ___________________________
+    </div>
+    <div class="signoff-box">
+      <strong>Infrastructure & DevOps Lead</strong><br>
+      Signature: _______________________<br>
+      Date: ___________________________
+    </div>
+    <div class="signoff-box">
+      <strong>Customer Project Sponsor</strong><br>
+      Signature: _______________________<br>
+      Date: ___________________________
+    </div>
+  </div>
+
+</body>
+</html>

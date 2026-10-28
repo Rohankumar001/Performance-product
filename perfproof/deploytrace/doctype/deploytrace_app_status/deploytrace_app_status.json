@@ -1,0 +1,97 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "app",
+    "branch",
+    "head_commit",
+    "expected_commit",
+    "code_pulled",
+    "code_loaded_web",
+    "code_loaded_workers",
+    "migrated",
+    "assets_built",
+    "cache_fresh",
+    "fix_command"
+  ],
+  "fields": [
+    {
+      "fieldname": "app",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "App Name",
+      "reqd": 1
+    },
+    {
+      "fieldname": "branch",
+      "fieldtype": "Data",
+      "label": "Branch"
+    },
+    {
+      "fieldname": "head_commit",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Head Commit"
+    },
+    {
+      "fieldname": "expected_commit",
+      "fieldtype": "Data",
+      "label": "Expected Commit"
+    },
+    {
+      "default": "1",
+      "fieldname": "code_pulled",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Code Pulled"
+    },
+    {
+      "default": "1",
+      "fieldname": "code_loaded_web",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Code Loaded (Web)"
+    },
+    {
+      "default": "1",
+      "fieldname": "code_loaded_workers",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Code Loaded (Workers)"
+    },
+    {
+      "default": "1",
+      "fieldname": "migrated",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Schema Migrated"
+    },
+    {
+      "default": "1",
+      "fieldname": "assets_built",
+      "fieldtype": "Check",
+      "in_list_view": 1,
+      "label": "Assets Built"
+    },
+    {
+      "default": "1",
+      "fieldname": "cache_fresh",
+      "fieldtype": "Check",
+      "label": "Cache Fresh"
+    },
+    {
+      "fieldname": "fix_command",
+      "fieldtype": "Small Text",
+      "in_list_view": 1,
+      "label": "Fix Command"
+    }
+  ],
+  "istable": 1,
+  "module": "DeployTrace",
+  "name": "DeployTrace App Status",
+  "owner": "Administrator",
+  "permissions": []
+}

@@ -1,0 +1,23 @@
+[
+  {
+    "doctype": "Role",
+    "name": "PerfProof Manager",
+    "role_name": "PerfProof Manager",
+    "desk_access": 1,
+    "is_custom": 0
+  },
+  {
+    "doctype": "Role",
+    "name": "PerfProof Developer",
+    "role_name": "PerfProof Developer",
+    "desk_access": 1,
+    "is_custom": 0
+  },
+  {
+    "doctype": "Role",
+    "name": "PerfProof Viewer",
+    "role_name": "PerfProof Viewer",
+    "desk_access": 1,
+    "is_custom": 0
+  }
+]

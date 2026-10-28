@@ -1,0 +1,94 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "step_key",
+    "action",
+    "ref_doctype",
+    "mapper_method",
+    "report_name",
+    "print_format",
+    "child_rows_min",
+    "child_rows_max",
+    "think_time_sec",
+    "weight",
+    "payload_template"
+  ],
+  "fields": [
+    {
+      "fieldname": "step_key",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Step Key",
+      "reqd": 1
+    },
+    {
+      "default": "Save",
+      "fieldname": "action",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Action",
+      "options": "Create\nSave\nSubmit\nMap\nOpen Form\nList View\nReport\nPrint PDF\nCustom Method",
+      "reqd": 1
+    },
+    {
+      "fieldname": "ref_doctype",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Target DocType"
+    },
+    {
+      "fieldname": "mapper_method",
+      "fieldtype": "Data",
+      "label": "Mapper Method"
+    },
+    {
+      "fieldname": "report_name",
+      "fieldtype": "Data",
+      "label": "Report Name"
+    },
+    {
+      "fieldname": "print_format",
+      "fieldtype": "Data",
+      "label": "Print Format"
+    },
+    {
+      "default": "1",
+      "fieldname": "child_rows_min",
+      "fieldtype": "Int",
+      "label": "Child Rows Min"
+    },
+    {
+      "default": "10",
+      "fieldname": "child_rows_max",
+      "fieldtype": "Int",
+      "label": "Child Rows Max"
+    },
+    {
+      "default": "3.0",
+      "fieldname": "think_time_sec",
+      "fieldtype": "Float",
+      "label": "Think Time (sec)"
+    },
+    {
+      "default": "1.0",
+      "fieldname": "weight",
+      "fieldtype": "Float",
+      "label": "Weight"
+    },
+    {
+      "fieldname": "payload_template",
+      "fieldtype": "Code",
+      "label": "Payload Template",
+      "options": "JSON"
+    }
+  ],
+  "istable": 1,
+  "module": "PerfProof Scenario",
+  "name": "PerfProof Flow Step",
+  "owner": "Administrator",
+  "permissions": []
+}

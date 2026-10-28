@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PerfProofScenario",
+  "type": "object",
+  "required": ["schema_version", "title", "load_profile", "roles"],
+  "properties": {
+    "schema_version": { "type": "integer", "enum": [1] },
+    "title": { "type": "string", "minLength": 1 },
+    "company": { "type": "string" },
+    "load_profile": {
+      "type": "object",
+      "required": ["type", "steps_users", "stage_duration_sec"],
+      "properties": {
+        "type": { "type": "string", "enum": ["stepped", "constant", "spike"] },
+        "steps_users": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 }
+        },
+        "stage_duration_sec": { "type": "integer", "minimum": 10 },
+        "spawn_rate_per_sec": { "type": "number", "minimum": 0.1 }
+      }
+    },
+    "think_time_sec": {
+      "type": "array",
+      "items": { "type": "number", "minimum": 0 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "data_spread": { "type": "string", "enum": ["uniform", "zipf"] },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role_key", "label", "users_at_peak", "flow"],
+        "properties": {
+          "role_key": { "type": "string" },
+          "label": { "type": "string" },
+          "users_at_peak": { "type": "integer", "minimum": 1 },
+          "template_user": { "type": "string" },
+          "flow": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["step", "action"],
+              "properties": {
+                "step": { "type": "string" },
+                "action": {
+                  "type": "string",
+                  "enum": ["open_form", "list_view", "link_search", "save", "map", "report", "print_pdf", "custom_method"]
+                },
+                "doctype": { "type": "string" },
+                "submit": { "type": "boolean" },
+                "mapper": { "type": "string" },
+                "source": { "type": "string" },
+                "print_format": { "type": "string" },
+                "child_rows": { "type": "array", "items": { "type": "integer" } },
+                "preset": { "type": "object" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

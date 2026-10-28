@@ -1,0 +1,85 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "rule_id",
+    "severity",
+    "source_type",
+    "app",
+    "ref_doctype",
+    "source_name",
+    "file_path",
+    "line_no",
+    "message",
+    "suggested_test_action"
+  ],
+  "fields": [
+    {
+      "fieldname": "rule_id",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Rule ID",
+      "reqd": 1
+    },
+    {
+      "default": "Medium",
+      "fieldname": "severity",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Severity",
+      "options": "Critical\nHigh\nMedium\nLow"
+    },
+    {
+      "fieldname": "source_type",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Source Type",
+      "options": "App Python\nServer Script\nClient Script\nCustom Field\nProperty Setter\nReport\nNotification\nWebhook\nWorkflow\nScheduler Job"
+    },
+    {
+      "fieldname": "app",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "App"
+    },
+    {
+      "fieldname": "ref_doctype",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Target DocType"
+    },
+    {
+      "fieldname": "source_name",
+      "fieldtype": "Data",
+      "label": "Source Component Name"
+    },
+    {
+      "fieldname": "file_path",
+      "fieldtype": "Data",
+      "label": "File Path"
+    },
+    {
+      "fieldname": "line_no",
+      "fieldtype": "Int",
+      "label": "Line #"
+    },
+    {
+      "fieldname": "message",
+      "fieldtype": "Small Text",
+      "label": "Risk Explanation"
+    },
+    {
+      "fieldname": "suggested_test_action",
+      "fieldtype": "Data",
+      "label": "Suggested Load Test Action"
+    }
+  ],
+  "istable": 1,
+  "module": "PerfProof Scanner",
+  "name": "PerfProof Scan Item",
+  "owner": "Administrator",
+  "permissions": []
+}

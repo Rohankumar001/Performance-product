@@ -1,0 +1,98 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "hash",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "run",
+    "stage_no",
+    "role_key",
+    "step_key",
+    "count",
+    "p50_ms",
+    "p95_ms",
+    "errors",
+    "db_ms_share",
+    "hook_ms_share"
+  ],
+  "fields": [
+    {
+      "fieldname": "run",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Run ID",
+      "reqd": 1
+    },
+    {
+      "fieldname": "stage_no",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Stage #"
+    },
+    {
+      "fieldname": "role_key",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Role Key"
+    },
+    {
+      "fieldname": "step_key",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Step Key"
+    },
+    {
+      "fieldname": "count",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Execution Count"
+    },
+    {
+      "fieldname": "p50_ms",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "p50 (ms)"
+    },
+    {
+      "fieldname": "p95_ms",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "p95 (ms)"
+    },
+    {
+      "fieldname": "errors",
+      "fieldtype": "Int",
+      "label": "Error Count"
+    },
+    {
+      "fieldname": "db_ms_share",
+      "fieldtype": "Float",
+      "label": "DB Time Share (ms)"
+    },
+    {
+      "fieldname": "hook_ms_share",
+      "fieldtype": "Float",
+      "label": "Hook Time Share (ms)"
+    }
+  ],
+  "hide_toolbar": 1,
+  "module": "PerfProof Analysis",
+  "name": "PerfProof Step Stat",
+  "naming_rule": "Random",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 0,
+      "print": 0,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "write": 1
+    }
+  ],
+  "track_changes": 0
+}

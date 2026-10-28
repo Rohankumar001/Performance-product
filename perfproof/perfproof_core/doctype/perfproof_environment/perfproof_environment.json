@@ -1,0 +1,100 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "format:ENV-{####}",
+  "creation": "2026-10-28 17:30:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "site_url",
+    "environment_type",
+    "frappe_version",
+    "preflight_status",
+    "last_preflight",
+    "agent_api_key",
+    "apps_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "site_url",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Site URL",
+      "reqd": 1
+    },
+    {
+      "default": "Stage",
+      "fieldname": "environment_type",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Environment Type",
+      "options": "Stage\nTemporary Production-size"
+    },
+    {
+      "fieldname": "frappe_version",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Frappe Version"
+    },
+    {
+      "default": "Pending",
+      "fieldname": "preflight_status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Preflight Status",
+      "options": "Pending\nPassed\nFailed"
+    },
+    {
+      "fieldname": "last_preflight",
+      "fieldtype": "Datetime",
+      "label": "Last Preflight Checked On"
+    },
+    {
+      "fieldname": "agent_api_key",
+      "fieldtype": "Password",
+      "label": "Agent API Key"
+    },
+    {
+      "fieldname": "apps_json",
+      "fieldtype": "Code",
+      "label": "Installed Apps Metadata",
+      "options": "JSON"
+    }
+  ],
+  "module": "PerfProof Core",
+  "name": "PerfProof Environment",
+  "naming_rule": "Expression",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "write": 0
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Viewer",
+      "share": 0,
+      "write": 0
+    }
+  ]
+}

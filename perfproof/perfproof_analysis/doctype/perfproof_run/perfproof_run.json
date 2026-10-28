@@ -1,0 +1,136 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "format:RUN-{####}",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "scenario",
+    "status",
+    "environment",
+    "peak_users_reached",
+    "breaking_point_users",
+    "first_failing_resource",
+    "started_on",
+    "ended_on",
+    "deploytrace_status",
+    "stages",
+    "summary_json",
+    "code_snapshot"
+  ],
+  "fields": [
+    {
+      "fieldname": "scenario",
+      "fieldtype": "Link",
+      "in_list_view": 1,
+      "label": "Test Scenario",
+      "options": "PerfProof Scenario",
+      "reqd": 1
+    },
+    {
+      "default": "Queued",
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Status",
+      "options": "Queued\nPreflight\nBaseline\nRunning\nDraining\nAnalysing\nCompleted\nFailed\nStopped"
+    },
+    {
+      "fieldname": "environment",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Target Environment"
+    },
+    {
+      "fieldname": "peak_users_reached",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Peak Users Reached"
+    },
+    {
+      "fieldname": "breaking_point_users",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Breaking Point Users"
+    },
+    {
+      "fieldname": "first_failing_resource",
+      "fieldtype": "Data",
+      "label": "First Failing Resource"
+    },
+    {
+      "fieldname": "started_on",
+      "fieldtype": "Datetime",
+      "label": "Started On"
+    },
+    {
+      "fieldname": "ended_on",
+      "fieldtype": "Datetime",
+      "label": "Ended On"
+    },
+    {
+      "fieldname": "deploytrace_status",
+      "fieldtype": "Data",
+      "label": "DeployTrace Status At Run"
+    },
+    {
+      "fieldname": "stages",
+      "fieldtype": "Table",
+      "label": "Run Stages",
+      "options": "PerfProof Run Stage"
+    },
+    {
+      "fieldname": "summary_json",
+      "fieldtype": "Code",
+      "label": "Summary JSON",
+      "options": "JSON"
+    },
+    {
+      "fieldname": "code_snapshot",
+      "fieldtype": "Code",
+      "label": "Code Snapshot Metadata",
+      "options": "JSON"
+    }
+  ],
+  "is_submittable": 1,
+  "module": "PerfProof Analysis",
+  "name": "PerfProof Run",
+  "naming_rule": "Expression",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 1,
+      "submit": 1,
+      "write": 1
+    },
+    {
+      "create": 1,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "submit": 1,
+      "write": 1
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Viewer",
+      "share": 0,
+      "submit": 0,
+      "write": 0
+    }
+  ]
+}

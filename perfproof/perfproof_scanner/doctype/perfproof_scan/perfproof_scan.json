@@ -1,0 +1,134 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "format:SCAN-{####}",
+  "creation": "2026-10-28 17:35:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "environment",
+    "source_mode",
+    "status",
+    "items_scanned",
+    "critical_count",
+    "risk_score",
+    "dump_database",
+    "detected_version",
+    "apps_scanned",
+    "started_on",
+    "items",
+    "risk_map_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "environment",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Environment"
+    },
+    {
+      "default": "Live site",
+      "fieldname": "source_mode",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Scan Source Mode",
+      "options": "Live site\nDatabase dump"
+    },
+    {
+      "default": "Completed",
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Status",
+      "options": "Running\nCompleted\nFailed"
+    },
+    {
+      "fieldname": "items_scanned",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Items Scanned"
+    },
+    {
+      "fieldname": "critical_count",
+      "fieldtype": "Int",
+      "in_list_view": 1,
+      "label": "Critical Issues"
+    },
+    {
+      "fieldname": "risk_score",
+      "fieldtype": "Float",
+      "in_list_view": 1,
+      "label": "Risk Score"
+    },
+    {
+      "fieldname": "dump_database",
+      "fieldtype": "Data",
+      "label": "Database Dump Schema Name"
+    },
+    {
+      "fieldname": "detected_version",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Detected Frappe Version"
+    },
+    {
+      "fieldname": "apps_scanned",
+      "fieldtype": "Data",
+      "label": "Apps Scanned"
+    },
+    {
+      "fieldname": "started_on",
+      "fieldtype": "Datetime",
+      "in_list_view": 1,
+      "label": "Scanned On"
+    },
+    {
+      "fieldname": "items",
+      "fieldtype": "Table",
+      "label": "Detected Scan Items",
+      "options": "PerfProof Scan Item"
+    },
+    {
+      "fieldname": "risk_map_json",
+      "fieldtype": "Code",
+      "label": "Risk Map Summary JSON",
+      "options": "JSON"
+    }
+  ],
+  "module": "PerfProof Scanner",
+  "name": "PerfProof Scan",
+  "naming_rule": "Expression",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "create": 1,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Developer",
+      "share": 0,
+      "write": 1
+    },
+    {
+      "create": 0,
+      "delete": 0,
+      "email": 0,
+      "print": 1,
+      "read": 1,
+      "role": "PerfProof Viewer",
+      "share": 0,
+      "write": 0
+    }
+  ]
+}
