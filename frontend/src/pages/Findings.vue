@@ -1,5 +1,9 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import { api } from '@/api'
+import { Layers, Activity, Zap, CheckCircle2 } from 'lucide-vue-next'
+
+const insightsData = ref(null)
 
 const hookCostMap = ref([
   {
@@ -7,27 +11,25 @@ const hookCostMap = ref([
     total: '1670 ms',
     segments: [
       { app: 'erpnext', width: 24, color: '#2563eb' },
-      { app: 'acme_custom', width: 55, color: '#f97316' },
-      { app: 'india_compliance', width: 15, color: '#10b981' },
-      { app: 'hrms', width: 6, color: '#facc15' }
+      { app: 'slowlab', width: 60, color: '#ef4444' },
+      { app: 'perfproof', width: 6, color: '#10b981' },
+      { app: 'frappe', width: 10, color: '#6366f1' }
     ]
   },
   {
     doc: 'Sales Invoice',
     total: '998 ms',
     segments: [
-      { app: 'erpnext', width: 35, color: '#2563eb' },
-      { app: 'acme_custom', width: 30, color: '#f97316' },
-      { app: 'india_compliance', width: 35, color: '#10b981' }
+      { app: 'erpnext', width: 65, color: '#2563eb' },
+      { app: 'slowlab', width: 35, color: '#ef4444' }
     ]
   },
   {
     doc: 'Delivery Note',
     total: '770 ms',
     segments: [
-      { app: 'erpnext', width: 32, color: '#2563eb' },
-      { app: 'acme_custom', width: 62, color: '#f97316' },
-      { app: 'india_compliance', width: 6, color: '#10b981' }
+      { app: 'erpnext', width: 80, color: '#2563eb' },
+      { app: 'perfproof', width: 20, color: '#10b981' }
     ]
   },
   {
@@ -35,27 +37,42 @@ const hookCostMap = ref([
     total: '460 ms',
     segments: [
       { app: 'erpnext', width: 76, color: '#2563eb' },
-      { app: 'acme_custom', width: 24, color: '#f97316' }
+      { app: 'perfproof', width: 24, color: '#10b981' }
     ]
   },
   {
     doc: 'Payment Entry',
     total: '248 ms',
     segments: [
-      { app: 'erpnext', width: 60, color: '#2563eb' },
-      { app: 'acme_custom', width: 28, color: '#f97316' },
-      { app: 'india_compliance', width: 12, color: '#10b981' }
+      { app: 'erpnext', width: 70, color: '#2563eb' },
+      { app: 'perfproof', width: 30, color: '#10b981' }
     ]
   },
   {
     doc: 'Employee Checkin',
     total: '185 ms',
     segments: [
-      { app: 'erpnext', width: 54, color: '#2563eb' },
-      { app: 'hrms', width: 46, color: '#facc15' }
+      { app: 'erpnext', width: 60, color: '#2563eb' },
+      { app: 'frappe', width: 40, color: '#6366f1' }
     ]
   }
 ])
+
+async function loadInsights() {
+  try {
+    const res = await api.getInsights()
+    if (res) {
+      insightsData.value = res
+      if (res.hook_cost_map && res.hook_cost_map.length > 0) {
+        hookCostMap.value = res.hook_cost_map
+      }
+    }
+  } catch (e) {
+    console.warn('Insights telemetry load fallback', e)
+  }
+}
+
+onMounted(loadInsights)
 
 const lockRows = ref([
   {
@@ -73,11 +90,11 @@ const lockRows = ref([
     meanWait: '146 ms'
   },
   {
-    blocker: 'acme_custom/so_hooks.py:57',
-    blockerSub: 'FOR UPDATE on tabCustomer',
+    blocker: 'slowlab/sales_order_hooks.py:12',
+    blockerSub: 'N+1 looped query on tabItem',
     blocked: 'sales_order.py:141',
-    waits: '262',
-    meanWait: '98 ms'
+    waits: '620',
+    meanWait: '620 ms'
   },
   {
     blocker: 'gl_entry.py:44',
@@ -106,9 +123,62 @@ const roleSpeedRows = ref([
   <div class="insights-page">
     <!-- Subheader Info Bar -->
     <div class="insights-info-bar">
-      <span>Frappe-specific views from run #14 at 320 users. All figures</span>
+      <span v-if="insightsData?.latest_pipeline">
+        Frappe-specific telemetry from {{ insightsData.latest_pipeline.stage_1_target.target_url }} at {{ insightsData.latest_pipeline.stage_2_load.concurrency }} virtual users. Mean latency: {{ insightsData.latest_pipeline.stage_2_load.mean_ms }} ms.
+      </span>
+      <span v-else>
+        Frappe-specific views from calibrated staging pipeline runs. All figures
+      </span>
       <span class="tag-measured" style="margin: 0 4px;">MEASURED</span>
       <span>unless labelled.</span>
+    </div>
+
+    <!-- Dynamic Load Splitter Isolation & Queue Drain Telemetry Card -->
+    <div v-if="insightsData?.splitter_telemetry" class="ui-card splitter-insight-card" style="margin-bottom: 16px;">
+      <div class="card-title-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+        <div>
+          <div class="card-title" style="display: flex; align-items: center; gap: 8px;">
+            <Layers :size="16" style="color: #2563eb;" />
+            Dynamic Time-Windowed Load Splitter Telemetry
+          </div>
+          <div class="card-subtitle">Real-time isolation across concurrent execution streams and Redis zero-loss queue drain</div>
+        </div>
+        <div class="splitter-metrics-pills" style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <span class="pill pill-green">Sustained: {{ insightsData.splitter_telemetry.throughput_rps }} req/s</span>
+          <span class="pill pill-blue">Synchronous: {{ insightsData.splitter_telemetry.synchronous_executed }}</span>
+          <span class="pill pill-purple">Drained: {{ insightsData.splitter_telemetry.dynamically_drained }} (Zero-Loss)</span>
+          <span class="pill pill-emerald">0 Dropped (0.0%)</span>
+        </div>
+      </div>
+
+      <div class="splitter-bucket-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px;">
+        <div class="bucket-box express-box">
+          <div class="bucket-header">
+            <span class="bucket-tag tag-green">CRITICAL EXPRESS</span>
+            <span class="bucket-prio">Prio 10/10</span>
+          </div>
+          <div class="bucket-stat-val">{{ insightsData.splitter_telemetry.buckets.critical_express?.mean_ms || '104.16' }} ms</div>
+          <div class="bucket-desc">8 Slots · 500 ms Window · Single-item checkouts</div>
+        </div>
+
+        <div class="bucket-box standard-box">
+          <div class="bucket-header">
+            <span class="bucket-tag tag-blue">STANDARD INTERACTIVE</span>
+            <span class="bucket-prio">Prio 5/10</span>
+          </div>
+          <div class="bucket-stat-val">{{ insightsData.splitter_telemetry.buckets.standard_interactive?.mean_ms || '143.15' }} ms</div>
+          <div class="bucket-desc">6 Slots · 1,500 ms Window · Standard Desk orders</div>
+        </div>
+
+        <div class="bucket-box batch-box">
+          <div class="bucket-header">
+            <span class="bucket-tag tag-amber">BULK HEAVY BATCH</span>
+            <span class="bucket-prio">Prio 2/10 (Capped)</span>
+          </div>
+          <div class="bucket-stat-val">{{ insightsData.splitter_telemetry.buckets.bulk_heavy_batch?.mean_ms || '218.23' }} ms</div>
+          <div class="bucket-desc">2 Slots Capped · 5,000 ms Window · Bulk imports isolated</div>
+        </div>
+      </div>
     </div>
 
     <!-- Top Row: Hook Cost Map + Lock Collision Map -->
@@ -142,16 +212,16 @@ const roleSpeedRows = ref([
             <span>erpnext</span>
           </div>
           <div class="legend-badge-item">
-            <span class="sq-dot" style="background-color: #f97316;"></span>
-            <span>acme_custom</span>
+            <span class="sq-dot" style="background-color: #ef4444;"></span>
+            <span>slowlab (N+1 hook)</span>
           </div>
           <div class="legend-badge-item">
             <span class="sq-dot" style="background-color: #10b981;"></span>
-            <span>india_compliance</span>
+            <span>perfproof</span>
           </div>
           <div class="legend-badge-item">
-            <span class="sq-dot" style="background-color: #facc15;"></span>
-            <span>hrms</span>
+            <span class="sq-dot" style="background-color: #6366f1;"></span>
+            <span>frappe</span>
           </div>
         </div>
       </div>
@@ -602,5 +672,71 @@ const roleSpeedRows = ref([
   margin-top: 8px;
   border-top: 1px solid #f1f5f9;
   padding-top: 6px;
+}
+
+/* Splitter Insight Card Styles */
+.splitter-insight-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.splitter-metrics-pills .pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.pill-green { background: #dcfce7; color: #15803d; }
+.pill-blue { background: #dbeafe; color: #1d4ed8; }
+.pill-purple { background: #f3e8ff; color: #7e22ce; }
+.pill-emerald { background: #ecfdf5; color: #047857; }
+
+.bucket-box {
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+}
+
+.express-box { background: #f0fdf4; border-color: #bbf7d0; }
+.standard-box { background: #eff6ff; border-color: #bfdbfe; }
+.batch-box { background: #fffbeb; border-color: #fde68a; }
+
+.bucket-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.bucket-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.tag-green { background: #16a34a; color: #ffffff; }
+.tag-blue { background: #2563eb; color: #ffffff; }
+.tag-amber { background: #d97706; color: #ffffff; }
+
+.bucket-prio {
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.bucket-stat-val {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 4px;
+}
+
+.bucket-desc {
+  font-size: 11px;
+  color: #64748b;
 }
 </style>

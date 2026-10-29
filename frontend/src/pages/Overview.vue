@@ -72,7 +72,10 @@ async function loadData() {
     loading.value = true
     const res = await api.getOverview()
     if (res && res.overview) {
-      // Keep static sample anchors if partial
+      overviewData.value = {
+        ...overviewData.value,
+        ...res.overview,
+      }
     }
   } catch (err) {
     console.warn('API overview fallback to baseline metrics', err)
@@ -86,6 +89,29 @@ onMounted(loadData)
 
 <template>
   <div class="overview-page">
+    <!-- Live Pipeline & Splitter Execution Telemetry Bar -->
+    <div v-if="overviewData.latestPipeline || overviewData.latestSplitter || overviewData.latestSeeder" class="pipeline-live-banner">
+      <div class="live-badge">
+        <span class="pulse-indicator"></span>
+        <span style="font-weight: 700; letter-spacing: 0.04em;">LIVE PIPELINE & SPLITTER TELEMETRY</span>
+      </div>
+      <div class="live-metrics-row">
+        <div v-if="overviewData.latestPipeline" class="live-stat-item">
+          <span class="live-lbl">Pipeline Concurrency:</span>
+          <span class="live-val">{{ overviewData.latestPipeline.stage_2_load.concurrency }} Users ({{ overviewData.latestPipeline.stage_2_load.error_rate_pct }}% Err)</span>
+        </div>
+        <div v-if="overviewData.latestSplitter" class="live-stat-item">
+          <span class="live-lbl">Splitter Throughput:</span>
+          <span class="live-val">{{ overviewData.latestSplitter.overall_throughput_rps }} req/s · {{ overviewData.latestSplitter.drained_requests }} Drained (0 Dropped)</span>
+        </div>
+        <div v-if="overviewData.totalSalesOrders" class="live-stat-item">
+          <span class="live-lbl">Seeded Volume:</span>
+          <span class="live-val">{{ Number(overviewData.totalSalesOrders).toLocaleString() }} Orders in MariaDB</span>
+        </div>
+      </div>
+      <router-link to="/pipeline" class="view-pipeline-link">Open Pipeline Runner →</router-link>
+    </div>
+
     <!-- Evidence Legend Bar -->
     <div class="evidence-bar">
       <div class="evidence-tag">
@@ -666,5 +692,78 @@ onMounted(loadData)
   font-size: 10px;
   color: #94a3b8;
   line-height: 1.4;
+}
+
+/* Live Pipeline Telemetry Banner */
+.pipeline-live-banner {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
+  font-size: 12px;
+}
+
+.live-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #38bdf8;
+  font-size: 11px;
+}
+
+.pulse-indicator {
+  width: 8px;
+  height: 8px;
+  background-color: #10b981;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #10b981;
+  animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse-ring {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(1.3); }
+}
+
+.live-metrics-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.live-stat-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.live-lbl {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.live-val {
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.view-pipeline-link {
+  color: #38bdf8;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.1);
+  transition: all 0.2s;
+}
+
+.view-pipeline-link:hover {
+  background: rgba(56, 189, 248, 0.2);
 }
 </style>

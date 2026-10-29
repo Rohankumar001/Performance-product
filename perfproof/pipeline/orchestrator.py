@@ -705,9 +705,35 @@ class PerformancePipeline:
         t3 = self.stage_3_profiling()
         t4 = self.stage_4_optimize_and_compare(finding_index=0)
 
-        return {
+        res = {
             "stage_1_target": t1,
             "stage_2_load": t2,
             "stage_3_profile": t3,
             "stage_4_optimization": t4,
         }
+
+        # Persist latest pipeline telemetry for Overview and Insights dashboards
+        try:
+            import json
+            frappe.cache().set_value("perfproof_latest_pipeline_telemetry", json.dumps(res))
+            
+            # Record into PerfProof Run for persistent history
+            now_dt = frappe.utils.now()
+            run_name = f"RUN-PIPE-{int(time.time())}"
+            frappe.db.sql("""
+                INSERT INTO `tabPerfProof Run` 
+                (name, creation, modified, modified_by, owner, docstatus, scenario, status, peak_users_reached, breaking_point_users, first_failing_resource, started_on, ended_on)
+                VALUES (%s, %s, %s, 'Administrator', 'Administrator', 0, %s, 'Completed', %s, %s, %s, %s, %s)
+            """, (
+                run_name, now_dt, now_dt,
+                scenario_description[:140],
+                concurrency,
+                concurrency if t2.get("error_rate_pct", 0) > 5 else int(concurrency * 1.5),
+                f"Latency ({t2.get('p95_ms', 0)} ms)",
+                now_dt, now_dt
+            ))
+            frappe.db.commit()
+        except Exception as e:
+            frappe.log_error(title="Failed to cache pipeline telemetry", message=str(e))
+
+        return res

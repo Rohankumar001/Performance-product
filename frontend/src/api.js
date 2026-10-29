@@ -64,10 +64,11 @@ export const api = {
   startRun: (scenario) => callApi('dashboard.start_run', { scenario }),
   stopRun: (run) => callApi('dashboard.stop_run', { run }),
 
-  // Findings
+  // Findings & Insights
   getFindings: (run, filters) => callApi('dashboard.get_findings', { run, filters }),
   getHookCostMap: (run) => callApi('dashboard.get_hook_cost_map', { run }),
   getLockMap: (run) => callApi('dashboard.get_lock_map', { run }),
+  getInsights: () => callApi('dashboard.get_insights'),
 
   // Fix Lab
   getFix: (finding) => callApi('dashboard.get_fix', { finding }),

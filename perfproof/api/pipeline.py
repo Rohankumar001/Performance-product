@@ -28,8 +28,14 @@ def run_full_pipeline(
 @frappe.whitelist(allow_guest=True)
 def run_load_splitter(total_requests: int = 30, concurrency: int = 10):
     """Execute the Dynamic Time-Windowed Load Splitter benchmark via API."""
+    import json
     bench = LoadSplitterBenchmark("http://pp.localhost:8004")
-    return bench.run_benchmark(total_requests=int(total_requests), concurrency=int(concurrency))
+    res = bench.run_benchmark(total_requests=int(total_requests), concurrency=int(concurrency))
+    try:
+        frappe.cache().set_value("perfproof_latest_splitter_telemetry", json.dumps(res))
+    except Exception:
+        pass
+    return res
 
 
 @frappe.whitelist(allow_guest=True)
@@ -96,7 +102,7 @@ def seed_bulk_orders(count: int = 5000):
     dt = time.time() - t0
     total_now = frappe.db.sql("SELECT count(*) FROM `tabSales Order`")[0][0]
 
-    return {
+    out = {
         "status": "SUCCESS",
         "seeded_count": target_count,
         "elapsed_seconds": round(dt, 2),
@@ -104,6 +110,12 @@ def seed_bulk_orders(count: int = 5000):
         "total_in_database": total_now,
         "users_count": len(users),
     }
+    try:
+        import json
+        frappe.cache().set_value("perfproof_latest_seeder_telemetry", json.dumps(out))
+    except Exception:
+        pass
+    return out
 
 
 @frappe.whitelist(allow_guest=True)
