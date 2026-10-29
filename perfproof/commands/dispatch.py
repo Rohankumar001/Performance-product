@@ -141,7 +141,9 @@ def dispatch(
 
         click.echo("Generating concurrent requests against target...")
         t2 = pipeline.stage_2_load_generation(scenario, concurrency=users, duration_sec=duration)
-        click.secho("  ✓ Load Execution Complete", fg="green")
+        click.secho(f"  ✓ Load Execution Complete: Created {t2.get('created_orders_count', 0)} real Sales Orders in ERPNext", fg="green")
+        if t2.get("created_orders_sample"):
+            click.echo(f"  ✓ Sample Created DocNames: {', '.join(t2['created_orders_sample'])}")
         click.echo(f"  ✓ Total Requests: {t2['total_requests']} | Errors: {t2['errors']} ({t2['error_rate_pct']}%)")
         click.echo(f"  ✓ Latency: Mean={t2['mean_ms']} ms | P50={t2['p50_ms']} ms | P95={t2['p95_ms']} ms | P99={t2['p99_ms']} ms")
 

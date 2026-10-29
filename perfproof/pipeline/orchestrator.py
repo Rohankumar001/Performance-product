@@ -6,7 +6,7 @@ import difflib
 import concurrent.futures
 import requests
 import frappe
-from frappe.utils import now_datetime
+from frappe.utils import now_datetime, today, add_days
 from perfproof.safety.guard import assert_stage_site
 
 
@@ -21,6 +21,75 @@ def sanitize_target_url(raw_url: str, default: str = "http://pp.localhost:8004")
     if raw_url.startswith("localhost") or raw_url.startswith("127.0.0.1") or "." in raw_url:
         return f"http://{raw_url}".rstrip("/")
     return default
+
+
+def ensure_prerequisites() -> str:
+    """Ensure basic Company, Customer, and Item exist on stage so Sales Orders can be created."""
+    assert_stage_site()
+
+    # Ensure Contact table has required columns for ERPNext accounts/party lookup
+    try:
+        frappe.db.sql("ALTER TABLE `tabContact` ADD COLUMN IF NOT EXISTS `is_billing_contact` INT(1) DEFAULT 0")
+        frappe.db.sql("ALTER TABLE `tabContact` ADD COLUMN IF NOT EXISTS `is_primary_contact` INT(1) DEFAULT 0")
+        frappe.db.commit()
+    except Exception as e:
+        frappe.log_error(title="Contact table schema alignment", message=str(e))
+
+    company = frappe.db.get_single_value("Global Defaults", "default_company")
+    if not company:
+        companies = frappe.get_all("Company", limit=1)
+        company = companies[0].name if companies else "Pre production Setup"
+
+    # Ensure Customer exists
+    if not frappe.db.exists("Customer", "Test Customer"):
+        frappe.get_doc({
+            "doctype": "Customer",
+            "customer_name": "Test Customer",
+            "customer_type": "Company",
+            "customer_group": "Commercial",
+            "territory": "All Territories"
+        }).insert(ignore_permissions=True)
+
+    # Ensure Item exists
+    if not frappe.db.exists("Item", "TEST-ITEM-01"):
+        frappe.get_doc({
+            "doctype": "Item",
+            "item_code": "TEST-ITEM-01",
+            "item_name": "Test Item 01",
+            "item_group": "All Item Groups",
+            "stock_uom": "Nos",
+            "is_stock_item": 0
+        }).insert(ignore_permissions=True)
+
+    frappe.db.commit()
+    return company
+
+
+def create_real_sales_order(company: str = None) -> str:
+    """Create a real Sales Order record in ERPNext with child items."""
+    assert_stage_site()
+    if not company:
+        company = ensure_prerequisites()
+
+    deliv_date = add_days(today(), 7)
+    so = frappe.get_doc({
+        "doctype": "Sales Order",
+        "company": company,
+        "customer": "Test Customer",
+        "transaction_date": today(),
+        "delivery_date": deliv_date,
+        "items": [
+            {
+                "item_code": "TEST-ITEM-01",
+                "qty": 2,
+                "rate": 150.0,
+                "delivery_date": deliv_date,
+            }
+        ]
+    })
+    so.insert(ignore_permissions=True)
+    frappe.db.commit()
+    return so.name
 
 
 class PerformancePipeline:
@@ -97,13 +166,16 @@ class PerformancePipeline:
         duration_sec: int = 5,
         target_doctype: str = "Sales Order"
     ) -> dict:
-        """Trace target function and execute concurrent load generation."""
+        """Trace target function and execute concurrent load generation with real Sales Orders."""
         assert_stage_site()
         if not self.authenticated:
             raise frappe.ValidationError("Cannot run Stage 2 before Stage 1 authentication")
 
         if not scenario_description or scenario_description.strip().isdigit() or len(scenario_description.strip()) < 5:
             scenario_description = f"Simulate {concurrency} concurrent users creating Sales Orders"
+
+        # Ensure base ERPNext entities exist
+        company = ensure_prerequisites()
 
         # 1. Trace target function / hooks
         target_methods = [
@@ -112,37 +184,62 @@ class PerformancePipeline:
             "erpnext.controllers.taxes_and_totals.calculate_taxes_and_totals"
         ]
 
-        # 2. Execute concurrent requests
+        # 2. Execute concurrent requests creating real Sales Orders
         latencies = []
         status_codes = []
         errors = 0
+        created_so_list = []
 
         start_time = time.time()
         end_time = start_time + duration_sec
 
-        def send_request():
+        so_payload = {
+            "company": company,
+            "customer": "Test Customer",
+            "transaction_date": today(),
+            "delivery_date": add_days(today(), 7),
+            "items": [
+                {
+                    "item_code": "TEST-ITEM-01",
+                    "qty": 2,
+                    "rate": 150.0,
+                    "delivery_date": add_days(today(), 7),
+                }
+            ],
+        }
+
+        def create_single_order():
             req_start = time.time()
             try:
-                # Ping target API endpoint simulating Sales Order validate payload
+                # Post real Sales Order to Frappe REST API to exercise full web & hook stack
                 r = self.session.post(
-                    f"{self.target_url}/api/method/frappe.auth.get_logged_user",
-                    timeout=5
+                    f"{self.target_url}/api/resource/Sales Order",
+                    json=so_payload,
+                    timeout=15,
                 )
                 lat = (time.time() - req_start) * 1000.0
-                return r.status_code, lat
-            except Exception:
-                return 500, (time.time() - req_start) * 1000.0
+                if r.status_code in (200, 201):
+                    docname = r.json().get("data", {}).get("name", "SAL-ORD")
+                    return 200, lat, docname
+                else:
+                    return r.status_code, lat, r.text[:80]
+            except Exception as e:
+                lat = (time.time() - req_start) * 1000.0
+                return 500, lat, str(e)
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=min(concurrency, 30)) as executor:
+        # Dispatch real concurrent transactions
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(concurrency, 20)) as executor:
             futures = []
-            while time.time() < end_time and len(futures) < concurrency * 2:
-                futures.append(executor.submit(send_request))
+            while time.time() < end_time and len(futures) < concurrency:
+                futures.append(executor.submit(create_single_order))
 
             for f in concurrent.futures.as_completed(futures):
-                code, lat = f.result()
+                code, lat, so_name = f.result()
                 status_codes.append(code)
                 latencies.append(lat)
-                if code >= 400:
+                if code == 200:
+                    created_so_list.append(so_name)
+                else:
                     errors += 1
 
         total_requests = len(latencies)
@@ -159,6 +256,8 @@ class PerformancePipeline:
             "concurrency": concurrency,
             "duration_sec": duration_sec,
             "total_requests": total_requests,
+            "created_orders_count": len(created_so_list),
+            "created_orders_sample": created_so_list[:5],
             "errors": errors,
             "error_rate_pct": round((errors / max(total_requests, 1)) * 100, 2),
             "p50_ms": round(p50, 2),
@@ -251,7 +350,6 @@ class PerformancePipeline:
             with open(file_path, "r", encoding="utf-8") as f:
                 original_code = f.read()
         else:
-            # Fallback snippet representation
             original_code = """def on_sales_order_validate(doc, method=None):
     # Loop over items and fetch item brand individually
     for row in getattr(doc, "items", []):
@@ -338,4 +436,3 @@ class PerformancePipeline:
             "stage_3_profile": t3,
             "stage_4_optimization": t4,
         }
-
