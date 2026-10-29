@@ -21,11 +21,6 @@ doc_events = {
 
 # ---- Background upkeep ----
 scheduler_events = {
-    "cron": {
-        "*/5 * * * *": [
-            "perfproof.deploytrace_logic.checks.scheduled_refresh",
-        ],
-    },
     "hourly": ["perfproof.tracer.drain.cleanup_orphan_buffers"],
 }
 

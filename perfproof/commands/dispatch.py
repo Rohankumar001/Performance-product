@@ -31,19 +31,6 @@ def dispatch(
             click.echo(f"  [!] Redis Cache Warning: {e}")
         click.echo("Preflight PASSED: Site is ready for PerfProof operations.")
 
-    elif action == "deploytrace":
-        from perfproof.deploytrace_logic.checks import check_all_apps
-        results = check_all_apps()
-        click.echo("=" * 80)
-        click.echo(f"DeployTrace Report: {results.get('overall', 'UNKNOWN')}")
-        click.echo("=" * 80)
-        for app in results.get("apps", []):
-            status = "✓ GREEN" if app.get("migrated") and app.get("code_loaded_web") else "✗ ACTION NEEDED"
-            click.echo(f"{app.get('app'):<15} {status:<15} Commit: {app.get('head_commit', '')[:8]}")
-            if app.get("fix_command"):
-                click.echo(f"    Fix: {app.get('fix_command')}")
-        click.echo("=" * 80)
-
     elif action == "scan":
         assert_stage_site()
         from perfproof.scanner.python_rules import run_python_scan

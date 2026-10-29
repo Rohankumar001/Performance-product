@@ -15,7 +15,6 @@ from frappe.commands import get_site, pass_context
             "metrics",
             "drain",
             "cleanup",
-            "deploytrace",
             "pipeline",
             "load-splitter",
         ]

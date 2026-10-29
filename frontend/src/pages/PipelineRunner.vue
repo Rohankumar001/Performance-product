@@ -19,7 +19,6 @@ import {
   Cpu,
   Save,
   RotateCcw,
-  FolderGit2,
   ExternalLink
 } from 'lucide-vue-next'
 
@@ -77,7 +76,7 @@ async function saveTarget() {
       username: username.value,
       password: password.value,
     })
-    targetSavedMsg.value = `Target saved! Linked to DeployTrace & load test runner.`
+    targetSavedMsg.value = `Target saved! Configured for autonomous load testing.`
     setTimeout(() => {
       targetSavedMsg.value = ''
     }, 4500)
@@ -204,7 +203,7 @@ async function executePipeline() {
   persistForm()
 
   try {
-    // Also save target so DeployTrace is in sync
+    // Also persist target configuration
     await api.saveTargetConfig({
       target_url: targetUrl.value,
       username: username.value,
@@ -341,7 +340,7 @@ async function executeSeeder(customCount = null) {
             <label>Target Staging URL</label>
             <div style="display: flex; gap: 8px;">
               <input v-model="targetUrl" @input="persistForm" type="text" class="input-text" placeholder="http://pp.localhost:8004" />
-              <button type="button" class="btn-save-target" @click="saveTarget" title="Save staging target URL and link to DeployTrace">
+              <button type="button" class="btn-save-target" @click="saveTarget" title="Save staging target URL and credentials">
                 <Save :size="14" />
                 <span>Save Target</span>
               </button>
@@ -413,10 +412,6 @@ async function executeSeeder(customCount = null) {
             <span v-if="lastRunTime" class="report-run-time">Last executed: {{ lastRunTime }}</span>
           </div>
           <div class="results-meta-actions">
-            <router-link to="/deploytrace" class="btn-link-deploytrace">
-              <FolderGit2 :size="13" />
-              Audit in DeployTrace &rarr;
-            </router-link>
             <button class="btn-reset-report" @click="resetResults" title="Clear this report to run a new benchmark">
               <RotateCcw :size="13" />
               Clear &amp; New Test
@@ -1469,26 +1464,6 @@ async function executeSeeder(customCount = null) {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.btn-link-deploytrace {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #2563eb;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  padding: 6px 12px;
-  border-radius: 6px;
-  text-decoration: none;
-  transition: all 0.15s ease;
-}
-
-.btn-link-deploytrace:hover {
-  background: #dbeafe;
-  border-color: #93c5fd;
 }
 
 .btn-reset-report {

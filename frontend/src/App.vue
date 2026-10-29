@@ -8,7 +8,6 @@ import {
   BarChart2,
   Sparkles,
   Layers,
-  GitBranch,
   FileText,
   Zap,
 } from 'lucide-vue-next'
@@ -24,7 +23,6 @@ const navItems = [
   { name: 'Insights', path: '/findings', icon: BarChart2, badge: '23' },
   { name: 'AI Fix Lab', path: '/fixlab', icon: Sparkles },
   { name: 'Capacity & Plan', path: '/capacity', icon: Layers },
-  { name: 'DeployTrace', path: '/deploytrace', icon: GitBranch },
   { name: 'Readiness Report', path: '/reports', icon: FileText },
 ]
 
@@ -36,7 +34,6 @@ const currentTitle = computed(() => {
   if (p.startsWith('/findings') || p.startsWith('/insights')) return 'Insights'
   if (p.startsWith('/fixlab')) return 'AI Fix Lab'
   if (p.startsWith('/capacity')) return 'Capacity Planning & Sizing'
-  if (p.startsWith('/deploytrace')) return 'DeployTrace'
   if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
   return 'Overview'
 })

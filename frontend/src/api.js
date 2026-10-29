@@ -48,10 +48,6 @@ export const api = {
   scanDump: (db) => callApi('dashboard.scan_dump', { db }),
   getRiskMap: (scan) => callApi('dashboard.get_risk_map', { scan }),
 
-  // DeployTrace
-  getDeployTrace: (env) => callApi('dashboard.get_deploytrace', { env }),
-  refreshDeployTrace: (env) => callApi('dashboard.refresh_deploytrace', { env }),
-
   // Scenarios
   listScenarios: () => callApi('dashboard.list_scenarios'),
   saveScenario: (data) => callApi('dashboard.save_scenario', { data }),

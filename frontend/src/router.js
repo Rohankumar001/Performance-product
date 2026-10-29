@@ -1,7 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Overview from './pages/Overview.vue'
 import Scanner from './pages/Scanner.vue'
-import DeployTrace from './pages/DeployTrace.vue'
 import Scenarios from './pages/Scenarios.vue'
 import Runs from './pages/Runs.vue'
 import RunLive from './pages/RunLive.vue'
@@ -17,7 +16,7 @@ const routes = [
   { path: '/pipeline', name: 'Pipeline', component: PipelineRunner },
   { path: '/overview', name: 'Overview', component: Overview },
   { path: '/scanner', name: 'Scanner', component: Scanner },
-  { path: '/deploytrace', name: 'DeployTrace', component: DeployTrace },
+  { path: '/deploytrace', redirect: '/pipeline' },
   { path: '/scenarios', name: 'Scenarios', component: Scenarios },
   { path: '/runs', name: 'Runs', component: Runs },
   { path: '/runs/:name', name: 'RunLive', component: RunLive },
