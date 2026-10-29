@@ -401,13 +401,13 @@ def get_risk_map(scan: str | None = None):
 # -------------------------------------------------------------
 # DeployTrace
 # -------------------------------------------------------------
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def get_deploytrace(env: str | None = None):
     _check_access()
     return run_all_checks()
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def refresh_deploytrace(env: str | None = None):
     assert_stage_site()
     _check_access()

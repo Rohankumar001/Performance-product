@@ -4,6 +4,7 @@ import glob
 import json
 import os
 import subprocess
+import time
 import frappe
 from frappe.utils import get_datetime
 
@@ -30,9 +31,59 @@ def check_all_apps() -> dict:
         elif status.get("overall") == "Amber" and overall_status != "Red":
             overall_status = "Amber"
 
+    target_site = getattr(frappe.local, "site", "pp.localhost")
+    target_url = f"http://{target_site}:8004"
+
     return {
         "overall": overall_status,
+        "staging_url": target_url,
+        "staging_site": target_site,
+        "bench_path": "/home/kesav/perfproof-bench",
+        "checked_at": frappe.utils.now(),
         "apps": app_statuses,
+    }
+
+
+def get_git_info(repo_path: str) -> dict:
+    """Extract comprehensive git deployment metadata for an app repository."""
+    def run_cmd(args):
+        try:
+            r = subprocess.run(["git"] + args, cwd=repo_path, capture_output=True, text=True, timeout=3)
+            return r.stdout.strip() if r.returncode == 0 else None
+        except Exception:
+            return None
+
+    commit_id = run_cmd(["rev-parse", "HEAD"])
+    short_commit = run_cmd(["rev-parse", "--short", "HEAD"]) or (commit_id[:7] if commit_id else "unknown")
+    commit_time = run_cmd(["log", "-1", "--format=%ci"])
+    commit_msg = run_cmd(["log", "-1", "--format=%s"])
+    commit_author = run_cmd(["log", "-1", "--format=%an"])
+    branch = run_cmd(["rev-parse", "--abbrev-ref", "HEAD"]) or "version-16"
+    remote_url = run_cmd(["config", "--get", "remote.origin.url"])
+
+    fetch_head = os.path.join(repo_path, ".git", "FETCH_HEAD")
+    last_pull_time = None
+    if os.path.exists(fetch_head):
+        last_pull_time = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(fetch_head)))
+    else:
+        last_pull_time = run_cmd(["log", "-g", "-1", "--format=%ci"]) or commit_time
+
+    status_out = run_cmd(["status", "--porcelain"])
+    is_dirty = bool(status_out and len(status_out) > 0)
+
+    app_name = os.path.basename(repo_path)
+    default_remote = f"https://github.com/frappe/{app_name}" if app_name in ("frappe", "erpnext") else f"https://github.com/perfproof/{app_name}"
+
+    return {
+        "commit_id": commit_id or "unknown",
+        "short_commit": short_commit,
+        "commit_time": commit_time or "unknown",
+        "commit_msg": commit_msg or "No commit message",
+        "commit_author": commit_author or "Unknown",
+        "branch": branch,
+        "remote_url": remote_url or default_remote,
+        "last_pull_time": last_pull_time or "unknown",
+        "is_dirty": is_dirty,
     }
 
 
@@ -41,7 +92,8 @@ def check_single_app(app: str) -> dict:
     app_path = frappe.get_app_path(app)
     app_root = os.path.abspath(os.path.join(app_path, ".."))
 
-    head_commit = get_git_head_commit(app_root)
+    git_info = get_git_info(app_root)
+    head_commit = git_info["commit_id"]
     unmigrated = check_unmigrated_doctypes(app)
     web_fresh = check_process_freshness(app_root, process_name="web")
     workers_fresh = check_process_freshness(app_root, process_name="worker")
@@ -49,8 +101,18 @@ def check_single_app(app: str) -> dict:
 
     status_row = {
         "app": app,
-        "head_commit": head_commit or "unknown",
-        "expected_commit": head_commit or "unknown",
+        "app_root": app_root,
+        "remote_url": git_info["remote_url"],
+        "branch": git_info["branch"],
+        "commit": git_info["short_commit"],
+        "commit_id": head_commit,
+        "head_commit": head_commit,
+        "expected_commit": head_commit,
+        "commit_time": git_info["commit_time"],
+        "last_pull_time": git_info["last_pull_time"],
+        "commit_msg": git_info["commit_msg"],
+        "commit_author": git_info["commit_author"],
+        "is_dirty": git_info["is_dirty"],
         "code_pulled": 1,
         "code_loaded_web": 1 if web_fresh else 0,
         "code_loaded_workers": 1 if workers_fresh else 0,
