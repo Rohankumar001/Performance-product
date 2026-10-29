@@ -15,7 +15,19 @@ export async function callApi(method, args = {}) {
     let errMessage = 'Request failed'
     try {
       const errData = await response.json()
-      errMessage = errData.message || (errData._server_messages && JSON.parse(errData._server_messages)[0]) || errMessage
+      if (typeof errData.message === 'string') {
+        errMessage = errData.message
+      } else if (errData.message && typeof errData.message.message === 'string') {
+        errMessage = errData.message.message
+      } else if (errData._server_messages) {
+        const msgs = typeof errData._server_messages === 'string' ? JSON.parse(errData._server_messages) : errData._server_messages
+        if (Array.isArray(msgs) && msgs.length > 0) {
+          const first = typeof msgs[0] === 'string' && msgs[0].startsWith('{') ? JSON.parse(msgs[0]) : msgs[0]
+          errMessage = first.message || first
+        }
+      } else if (errData.exception) {
+        errMessage = errData.exception.split('\n').pop() || errData.exception
+      }
     } catch (e) {
       errMessage = response.statusText
     }

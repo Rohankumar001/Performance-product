@@ -4,7 +4,7 @@ from perfproof.load_splitter.bench_runner import LoadSplitterBenchmark
 from perfproof.load_splitter.api import get_splitter_stats
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def run_full_pipeline(
     target_url: str = "http://pp.localhost:8004",
     username: str = "Administrator",
@@ -25,20 +25,20 @@ def run_full_pipeline(
     return results
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def run_load_splitter(total_requests: int = 30, concurrency: int = 10):
     """Execute the Dynamic Time-Windowed Load Splitter benchmark via API."""
     bench = LoadSplitterBenchmark("http://pp.localhost:8004")
     return bench.run_benchmark(total_requests=int(total_requests), concurrency=int(concurrency))
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def get_load_splitter_telemetry():
     """Retrieve live Redis slot and drain statistics."""
     return get_splitter_stats()
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def seed_bulk_orders(count: int = 5000):
     """Execute high-speed multi-row bulk database seeding via API."""
     import time
@@ -106,7 +106,7 @@ def seed_bulk_orders(count: int = 5000):
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def get_order_stats():
     """Get database total and user distribution."""
     total = frappe.db.sql("SELECT count(*) FROM `tabSales Order`")[0][0]
