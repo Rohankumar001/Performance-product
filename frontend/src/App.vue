@@ -10,6 +10,7 @@ import {
   Layers,
   GitBranch,
   FileText,
+  Zap,
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -17,6 +18,7 @@ const router = useRouter()
 
 const navItems = [
   { name: 'Overview', path: '/overview', icon: LayoutGrid },
+  { name: 'Pipeline & Splitter', path: '/pipeline', icon: Zap },
   { name: 'Scanner & Risk Map', path: '/scanner', icon: Search },
   { name: 'Scenario Builder', path: '/scenarios', icon: SlidersHorizontal },
   { name: 'Insights', path: '/findings', icon: BarChart2, badge: '23' },
@@ -28,6 +30,7 @@ const navItems = [
 
 const currentTitle = computed(() => {
   const p = route.path
+  if (p.startsWith('/pipeline')) return 'Autonomous Pipeline & Dynamic Load Splitter'
   if (p.startsWith('/scanner')) return 'Customization Scanner & Module Risk Map'
   if (p.startsWith('/scenarios')) return 'AI Scenario Builder'
   if (p.startsWith('/findings') || p.startsWith('/insights')) return 'Insights'
@@ -42,7 +45,7 @@ const siteDomain = 'erp-stage.acme.local'
 const appPills = ['Frappe v15.42', 'erpnext', 'hrms', 'india_compliance', 'acme_custom']
 
 function triggerNewLoadTest() {
-  router.push('/scenarios')
+  router.push('/pipeline')
 }
 
 function compareRuns() {

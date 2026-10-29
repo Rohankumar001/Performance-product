@@ -104,3 +104,4 @@ class LoadSplitterBenchmark:
             "status_counts": status_counts,
             "buckets": bucket_metrics,
         }
+

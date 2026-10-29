@@ -99,3 +99,4 @@ def process_drained_job(record: Dict[str, Any]) -> Any:
         pass
 
     return res
+

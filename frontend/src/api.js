@@ -70,5 +70,12 @@ export const api = {
   // Settings
   getSettings: () => callApi('admin.get_settings'),
   saveSettings: (settings) => callApi('admin.save_settings', { settings }),
+
+  // Autonomous Pipeline & Load Splitter UI Actions
+  runAutonomousPipeline: (args) => callApi('pipeline.run_full_pipeline', args),
+  runLoadSplitter: (args) => callApi('pipeline.run_load_splitter', args),
+  getLoadSplitterTelemetry: () => callApi('pipeline.get_load_splitter_telemetry'),
+  seedBulkOrders: (count) => callApi('pipeline.seed_bulk_orders', { count }),
+  getOrderStats: () => callApi('pipeline.get_order_stats'),
 }
 

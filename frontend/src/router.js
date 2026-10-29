@@ -10,9 +10,11 @@ import FixLab from './pages/FixLab.vue'
 import Capacity from './pages/Capacity.vue'
 import Reports from './pages/Reports.vue'
 import Settings from './pages/Settings.vue'
+import PipelineRunner from './pages/PipelineRunner.vue'
 
 const routes = [
   { path: '/', redirect: '/overview' },
+  { path: '/pipeline', name: 'Pipeline', component: PipelineRunner },
   { path: '/overview', name: 'Overview', component: Overview },
   { path: '/scanner', name: 'Scanner', component: Scanner },
   { path: '/deploytrace', name: 'DeployTrace', component: DeployTrace },
