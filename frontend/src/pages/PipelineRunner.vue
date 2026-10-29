@@ -176,7 +176,8 @@ async function executeSeeder(customCount = null) {
         <div class="form-grid">
           <div class="form-group">
             <label>Target Staging URL</label>
-            <input v-model="targetUrl" type="text" class="input-text" />
+            <input v-model="targetUrl" type="text" class="input-text" placeholder="http://pp.localhost:8004" />
+            <span style="font-size: 10px; color: #64748b; margin-top: 2px; display: block;">Local bench: <code>http://pp.localhost:8004</code>. Do NOT include <code>/app/</code> for cloud targets.</span>
           </div>
           <div class="form-group">
             <label>Admin Username</label>
@@ -317,6 +318,11 @@ async function executeSeeder(customCount = null) {
             <div class="sample-chips">
               <span v-for="so in pipelineResults.stage_2_load.created_orders_sample" :key="so" class="chip">{{ so }}</span>
             </div>
+          </div>
+
+          <div v-if="pipelineResults.stage_2_load.errors > 0" class="alert-error" style="margin-top: 12px;">
+            <AlertTriangle :size="16" />
+            <span>Target rejected {{ pipelineResults.stage_2_load.errors }} requests ({{ pipelineResults.stage_2_load.error_rate_pct }}% error). Reason: {{ pipelineResults.stage_2_load.sample_error || 'Invalid credentials, unauthorized access, or missing master data on remote target.' }}</span>
           </div>
         </div>
 
@@ -1181,3 +1187,4 @@ async function executeSeeder(customCount = null) {
   50% { opacity: 0.5; }
 }
 </style>
+

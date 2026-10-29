@@ -11,15 +11,18 @@ from perfproof.safety.guard import assert_stage_site
 
 
 def sanitize_target_url(raw_url: str, default: str = "http://pp.localhost:8004") -> str:
-    """Robustly extract and normalize the URL even if the user pastes CLI commands or flags."""
+    """Robustly extract and normalize the URL even if the user pastes CLI commands, flags, or /app paths."""
     if not raw_url:
         return default
     raw_url = str(raw_url).strip().strip("'\"")
     match = re.search(r"https?://[^\s\"']+", raw_url)
     if match:
-        return match.group(0).rstrip("/")
+        url = match.group(0).rstrip("/")
+        url = re.sub(r"/(app|desk)(/.*)?$", "", url)
+        return url.rstrip("/")
     if raw_url.startswith("localhost") or raw_url.startswith("127.0.0.1") or "." in raw_url:
-        return f"http://{raw_url}".rstrip("/")
+        clean = re.sub(r"/(app|desk)(/.*)?$", "", raw_url)
+        return f"http://{clean}".rstrip("/")
     return default
 
 
@@ -159,9 +162,29 @@ class PerformancePipeline:
 
         # 1. Authenticate against target API
         login_url = f"{self.target_url}/api/method/login"
-        resp = self.session.post(login_url, data={"usr": username, "pwd": password}, timeout=10)
-        if resp.status_code != 200:
-            raise frappe.AuthenticationError(f"Stage 1 Authentication failed against {login_url}: HTTP {resp.status_code}")
+        try:
+            resp = self.session.post(login_url, data={"usr": username, "pwd": password}, timeout=10)
+        except Exception as e:
+            raise frappe.AuthenticationError(f"Cannot connect to target at {login_url}: {e}")
+
+        # Check for valid JSON and login confirmation
+        is_logged_in = False
+        err_msg = ""
+        try:
+            resp_json = resp.json()
+            if resp.status_code == 200 and resp_json.get("message") == "Logged In":
+                is_logged_in = True
+            elif "message" in resp_json:
+                err_msg = resp_json["message"]
+        except Exception:
+            err_msg = f"Target returned unexpected non-JSON response (HTTP {resp.status_code})"
+
+        if not is_logged_in:
+            detail = err_msg or f"HTTP {resp.status_code}"
+            raise frappe.AuthenticationError(
+                f"Stage 1 Authentication failed against {self.target_url}: {detail}. "
+                f"Please verify that the Target URL, Username ('{username}'), and Password are correct."
+            )
 
         self.authenticated = True
 
@@ -258,23 +281,52 @@ class PerformancePipeline:
             }
 
         # 2. Ensure prerequisites and virtual users
-        prereqs = ensure_prerequisites(target_concurrency=concurrency)
-        company = prereqs["company"]
-        user_pool = prereqs["users"]
+        is_remote = not any(h in self.target_url for h in ("localhost", "127.0.0.1", "0.0.0.0"))
 
-        # Authenticate virtual test user sessions
-        user_sessions = []
-        for u in user_pool:
-            s = requests.Session()
+        target_company = None
+        target_customer = "Test Customer"
+        target_item = "TEST-ITEM-01"
+
+        if is_remote:
+            # Dynamically discover existing Master Data on the remote target site
             try:
-                lr = s.post(f"{self.target_url}/api/method/login", data={"usr": u, "pwd": "admin123"}, timeout=3)
-                if lr.status_code == 200:
-                    user_sessions.append((u, s))
-            except Exception:
-                pass
+                r_comp = self.session.get(f"{self.target_url}/api/resource/Company?limit_page_length=1", timeout=5)
+                if r_comp.status_code == 200 and r_comp.json().get("data"):
+                    target_company = r_comp.json()["data"][0]["name"]
 
-        if not user_sessions:
-            user_sessions.append((self.target_context.get("user", "Administrator"), self.session))
+                r_cust = self.session.get(f"{self.target_url}/api/resource/Customer?limit_page_length=1", timeout=5)
+                if r_cust.status_code == 200 and r_cust.json().get("data"):
+                    target_customer = r_cust.json()["data"][0]["name"]
+
+                r_item = self.session.get(f"{self.target_url}/api/resource/Item?limit_page_length=1", timeout=5)
+                if r_item.status_code == 200 and r_item.json().get("data"):
+                    target_item = r_item.json()["data"][0]["name"]
+            except Exception as e:
+                frappe.log_error(title="Remote master data discovery", message=str(e))
+
+            user_pool = [self.target_context.get("user", "Administrator")]
+            user_sessions = [(self.target_context.get("user", "Administrator"), self.session)]
+        else:
+            prereqs = ensure_prerequisites(target_concurrency=concurrency)
+            target_company = prereqs["company"]
+            user_pool = prereqs["users"]
+
+            # Authenticate virtual test user sessions
+            user_sessions = []
+            for u in user_pool:
+                s = requests.Session()
+                try:
+                    lr = s.post(f"{self.target_url}/api/method/login", data={"usr": u, "pwd": "admin123"}, timeout=3)
+                    if lr.status_code == 200:
+                        user_sessions.append((u, s))
+                except Exception:
+                    pass
+
+            if not user_sessions:
+                user_sessions.append((self.target_context.get("user", "Administrator"), self.session))
+
+        if not target_company:
+            target_company = "Pre production Setup"
 
         # 3. Trace target function / hooks
         target_methods = [
@@ -300,13 +352,13 @@ class PerformancePipeline:
             req_start = time.time()
             u_email, s_client = user_sessions[user_idx % len(user_sessions)]
             so_payload = {
-                "company": company,
-                "customer": "Test Customer",
+                "company": target_company,
+                "customer": target_customer,
                 "transaction_date": today_str,
                 "delivery_date": delivery_str,
                 "items": [
                     {
-                        "item_code": "TEST-ITEM-01",
+                        "item_code": target_item,
                         "qty": 2,
                         "rate": 150.0,
                         "delivery_date": delivery_str,
@@ -341,6 +393,7 @@ class PerformancePipeline:
             rem_time = max(0.2, end_time - time.time() + 1.0)
             done, not_done = concurrent.futures.wait(futures, timeout=rem_time)
 
+            sample_error = None
             for f in done:
                 try:
                     code, lat, so_name, u_owner = f.result()
@@ -350,8 +403,12 @@ class PerformancePipeline:
                         created_so_list.append(f"{so_name} ({u_owner})")
                     else:
                         errors += 1
-                except Exception:
+                        if not sample_error:
+                            sample_error = f"HTTP {code}: {so_name}"
+                except Exception as ex:
                     errors += 1
+                    if not sample_error:
+                        sample_error = str(ex)
 
             for f in not_done:
                 f.cancel()
@@ -375,6 +432,7 @@ class PerformancePipeline:
             "virtual_users_used": min(concurrency, len(user_sessions)),
             "errors": errors,
             "error_rate_pct": round((errors / max(total_requests, 1)) * 100, 2),
+            "sample_error": sample_error,
             "p50_ms": round(p50, 2),
             "p95_ms": round(p95, 2),
             "p99_ms": round(p99, 2),
