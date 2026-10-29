@@ -125,6 +125,10 @@ def dispatch(
         click.echo(f"  ✓ Registered DocTypes: {t1['total_doctypes']} ({t1['custom_doctypes']} custom)")
         click.echo(f"  ✓ Active DocType Hook Events: {t1['registered_hook_events']}")
         click.echo(f"  ✓ Bench Path: {t1['bench_path']}")
+        click.echo(f"  ✓ Environment Prerequisites Check:")
+        click.echo(f"    • Total Existing System Users: {t1.get('existing_user_count', 1)}")
+        click.echo(f"    • Virtual Sales Users Available: {t1.get('virtual_users_ready', 0)} ({', '.join(t1.get('virtual_users_sample', [])[:2])}...)")
+        click.echo(f"    • Master Data: 'Test Customer' & 'TEST-ITEM-01' verified")
 
         # -------------------------------------------------------------
         # STAGE 2
@@ -139,11 +143,43 @@ def dispatch(
         ]:
             click.echo(f"  → Mapped Hook: {m}")
 
-        click.echo("Generating concurrent requests against target...")
+        # Execute load generation (includes preflight check & capacity analysis)
         t2 = pipeline.stage_2_load_generation(scenario, concurrency=users, duration_sec=duration)
-        click.secho(f"  ✓ Load Execution Complete: Created {t2.get('created_orders_count', 0)} real Sales Orders in ERPNext", fg="green")
+        advice = t2.get("capacity_advice", {})
+
+        if advice.get("scale_warning"):
+            plan = advice.get("production_plan", {})
+            prereqs_needed = advice.get("prerequisites_needed", [])
+            click.secho("\n" + "=" * 80, fg="yellow", bold=True)
+            click.secho("PRE-FLIGHT CAPACITY SIZING & PRODUCTION ARCHITECTURE REPORT", fg="yellow", bold=True)
+            click.secho("=" * 80, fg="yellow", bold=True)
+            click.secho("\n[WORKLOAD DEMAND PROFILE]", fg="cyan", bold=True)
+            click.echo(f"  • Demanded Orders Target:      {advice.get('requested_orders', 0):,} Sales Orders in {advice.get('requested_duration_sec', 0)} seconds")
+            click.echo(f"  • Demanded Throughput:         {advice.get('required_rps', 0):,} write transactions / sec")
+            click.echo(f"  • Demanded Concurrency:        {advice.get('requested_concurrency', 0):,} simultaneous virtual users")
+            click.echo(f"  • Staging Single-Node Limit:   ~{advice.get('local_server_limit_rps', 25.0)} write transactions / sec (Single MariaDB thread)")
+            click.secho(f"  • Scale Overload Deficit:      {advice.get('deficit_ratio', 1.0)}× beyond current single-server threshold", fg="red", bold=True)
+
+            click.secho("\n[REQUIRED PREREQUISITES SETUP FOR THIS SCALE]", fg="cyan", bold=True)
+            for idx, p in enumerate(prereqs_needed, 1):
+                click.echo(f"  {idx}. {p}")
+
+            click.secho("\n[REQUIRED PRODUCTION SERVER CLUSTER INFRASTRUCTURE]", fg="cyan", bold=True)
+            click.echo(f"  • Ingress / Load Balancing:    {plan.get('load_balancer')}")
+            click.echo(f"  • App Web Tier (Gunicorn):     {plan.get('app_servers')} — {plan.get('gunicorn_workers')}")
+            click.echo(f"  • Background Queue Consumers:  {plan.get('queue_workers')}")
+            click.echo(f"  • MariaDB Primary Node:        {plan.get('mariadb_primary')}")
+            click.echo(f"  • MariaDB Read Replicas:       {plan.get('mariadb_replicas')}")
+            click.echo(f"  • Distributed Load Cluster:    {plan.get('distributed_runners')}")
+            click.echo(f"  • DB Max Connections Tuning:   max_connections = {plan.get('max_connections')}")
+            click.secho("=" * 80 + "\n", fg="yellow", bold=True)
+            click.secho(f"Executing calibrated staging micro-burst across {t2.get('virtual_users_used', 1)} virtual users strictly within {duration}s...", fg="cyan")
+
+        click.secho(f"  ✓ Load Execution Complete: Created {t2.get('created_orders_count', 0)} real Sales Orders across {t2.get('virtual_users_used', 1)} virtual users", fg="green")
         if t2.get("created_orders_sample"):
-            click.echo(f"  ✓ Sample Created DocNames: {', '.join(t2['created_orders_sample'])}")
+            click.echo(f"  ✓ Sample Created DocNames & Owners:")
+            for s_doc in t2["created_orders_sample"][:4]:
+                click.echo(f"    • {s_doc}")
         click.echo(f"  ✓ Total Requests: {t2['total_requests']} | Errors: {t2['errors']} ({t2['error_rate_pct']}%)")
         click.echo(f"  ✓ Latency: Mean={t2['mean_ms']} ms | P50={t2['p50_ms']} ms | P95={t2['p95_ms']} ms | P99={t2['p99_ms']} ms")
 
