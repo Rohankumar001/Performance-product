@@ -110,6 +110,9 @@ def dispatch(
             duration = click.prompt("Test Duration (seconds)", default=duration, type=int)
 
         pipeline = PerformancePipeline(target_url=target)
+        target = pipeline.target_url
+        if username.lower() == "administrator":
+            username = "Administrator"
 
         # -------------------------------------------------------------
         # STAGE 1

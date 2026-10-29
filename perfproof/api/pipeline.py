@@ -50,3 +50,4 @@ def stage_4_optimize(finding_index: int = 0):
     pipeline.stage_1_setup()
     pipeline.stage_3_profiling()
     return pipeline.stage_4_optimize_and_compare(finding_index=int(finding_index))
+

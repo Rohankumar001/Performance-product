@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import ast
 import difflib
@@ -7,6 +8,19 @@ import requests
 import frappe
 from frappe.utils import now_datetime
 from perfproof.safety.guard import assert_stage_site
+
+
+def sanitize_target_url(raw_url: str, default: str = "http://pp.localhost:8004") -> str:
+    """Robustly extract and normalize the URL even if the user pastes CLI commands or flags."""
+    if not raw_url:
+        return default
+    raw_url = str(raw_url).strip().strip("'\"")
+    match = re.search(r"https?://[^\s\"']+", raw_url)
+    if match:
+        return match.group(0).rstrip("/")
+    if raw_url.startswith("localhost") or raw_url.startswith("127.0.0.1") or "." in raw_url:
+        return f"http://{raw_url}".rstrip("/")
+    return default
 
 
 class PerformancePipeline:
@@ -20,7 +34,7 @@ class PerformancePipeline:
     """
 
     def __init__(self, target_url: str = "http://pp.localhost:8004", repo_path: str = "/home/kesav/perfproof-bench"):
-        self.target_url = target_url.rstrip("/")
+        self.target_url = sanitize_target_url(target_url)
         self.repo_path = repo_path
         self.session = requests.Session()
         self.authenticated = False
@@ -36,6 +50,10 @@ class PerformancePipeline:
     def stage_1_setup(self, username: str = "Administrator", password: str = "admin") -> dict:
         """Authenticate against staging target and discover system context."""
         assert_stage_site()
+
+        # Normalize username
+        if username.lower() == "administrator":
+            username = "Administrator"
 
         # 1. Authenticate against target API
         login_url = f"{self.target_url}/api/method/login"
@@ -83,6 +101,9 @@ class PerformancePipeline:
         assert_stage_site()
         if not self.authenticated:
             raise frappe.ValidationError("Cannot run Stage 2 before Stage 1 authentication")
+
+        if not scenario_description or scenario_description.strip().isdigit() or len(scenario_description.strip()) < 5:
+            scenario_description = f"Simulate {concurrency} concurrent users creating Sales Orders"
 
         # 1. Trace target function / hooks
         target_methods = [
@@ -317,3 +338,4 @@ class PerformancePipeline:
             "stage_3_profile": t3,
             "stage_4_optimization": t4,
         }
+
