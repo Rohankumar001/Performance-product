@@ -17,6 +17,7 @@ from frappe.commands import get_site, pass_context
             "cleanup",
             "deploytrace",
             "pipeline",
+            "load-splitter",
         ]
     ),
 )
