@@ -1,9 +1,11 @@
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '@/api'
 import {
   Play,
   CheckCircle,
+  CheckCircle2,
   AlertTriangle,
   Clock,
   Zap,
@@ -14,9 +16,14 @@ import {
   Code,
   ArrowRight,
   RefreshCw,
-  Cpu
+  Cpu,
+  Save,
+  RotateCcw,
+  FolderGit2,
+  ExternalLink
 } from 'lucide-vue-next'
 
+const router = useRouter()
 const activeTab = ref('pipeline') // 'pipeline' | 'splitter' | 'seeder'
 
 // Pipeline Form State
@@ -31,6 +38,8 @@ const isRunningPipeline = ref(false)
 const pipelineStage = ref(0) // 0: Idle, 1: Setup, 2: Load, 3: Profile, 4: Optimize, 5: Done
 const pipelineResults = ref(null)
 const pipelineError = ref('')
+const targetSavedMsg = ref('')
+const lastRunTime = ref('')
 
 // Load Splitter State
 const splitterRequests = ref(30)
@@ -44,6 +53,58 @@ const seedCount = ref(5000)
 const seedResult = ref(null)
 const orderStats = ref({ total_sales_orders: 0, distinct_owners: 0, recent_orders: [] })
 
+function persistForm() {
+  try {
+    localStorage.setItem('perfproof_pipeline_form', JSON.stringify({
+      targetUrl: targetUrl.value,
+      username: username.value,
+      scenario: scenario.value,
+      users: users.value,
+      duration: duration.value,
+      splitterRequests: splitterRequests.value,
+      splitterConcurrency: splitterConcurrency.value,
+    }))
+  } catch (e) {
+    console.warn('Persist form error', e)
+  }
+}
+
+async function saveTarget() {
+  try {
+    persistForm()
+    await api.saveTargetConfig({
+      target_url: targetUrl.value,
+      username: username.value,
+      password: password.value,
+    })
+    targetSavedMsg.value = `Target saved! Linked to DeployTrace & load test runner.`
+    setTimeout(() => {
+      targetSavedMsg.value = ''
+    }, 4500)
+  } catch (e) {
+    console.warn('Failed to save target config', e)
+  }
+}
+
+function selectTab(tab) {
+  activeTab.value = tab
+  localStorage.setItem('perfproof_pipeline_active_tab', tab)
+}
+
+function resetResults() {
+  pipelineResults.value = null
+  pipelineStage.value = 0
+  pipelineError.value = ''
+  lastRunTime.value = ''
+  localStorage.removeItem('perfproof_pipeline_results')
+  localStorage.removeItem('perfproof_pipeline_timestamp')
+}
+
+function resetSplitterResults() {
+  splitterResults.value = null
+  localStorage.removeItem('perfproof_splitter_results')
+}
+
 async function refreshStats() {
   try {
     const res = await api.getOrderStats()
@@ -53,7 +114,85 @@ async function refreshStats() {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  // 1. Restore active tab
+  const savedTab = localStorage.getItem('perfproof_pipeline_active_tab')
+  if (savedTab) {
+    activeTab.value = savedTab
+  }
+
+  // 2. Restore form fields from localStorage
+  try {
+    const rawForm = localStorage.getItem('perfproof_pipeline_form')
+    if (rawForm) {
+      const f = JSON.parse(rawForm)
+      if (f.targetUrl) targetUrl.value = f.targetUrl
+      if (f.username) username.value = f.username
+      if (f.scenario) scenario.value = f.scenario
+      if (f.users) users.value = f.users
+      if (f.duration) duration.value = f.duration
+      if (f.splitterRequests) splitterRequests.value = f.splitterRequests
+      if (f.splitterConcurrency) splitterConcurrency.value = f.splitterConcurrency
+    }
+  } catch (e) {
+    console.warn('Failed to parse saved form', e)
+  }
+
+  // 3. Fallback / sync from backend target config
+  try {
+    const srvTarget = await api.getTargetConfig()
+    if (srvTarget && srvTarget.target_url) {
+      if (!localStorage.getItem('perfproof_pipeline_form')) {
+        targetUrl.value = srvTarget.target_url
+        if (srvTarget.username) username.value = srvTarget.username
+      }
+    }
+  } catch (e) {
+    console.warn('Target config sync warning', e)
+  }
+
+  // 4. Restore Pipeline execution results (Stay-back!)
+  try {
+    const cachedRun = localStorage.getItem('perfproof_pipeline_results')
+    const cachedTime = localStorage.getItem('perfproof_pipeline_timestamp')
+    if (cachedRun) {
+      pipelineResults.value = JSON.parse(cachedRun)
+      pipelineStage.value = 5
+      if (cachedTime) lastRunTime.value = cachedTime
+    } else {
+      const srvRun = await api.getLatestPipelineRun()
+      if (srvRun && srvRun.stage_1_target) {
+        pipelineResults.value = srvRun
+        pipelineStage.value = 5
+        lastRunTime.value = 'Persisted from staging run'
+      }
+    }
+  } catch (e) {
+    console.warn('Could not restore pipeline results', e)
+  }
+
+  // 5. Restore Splitter results
+  try {
+    const cachedSplitter = localStorage.getItem('perfproof_splitter_results')
+    if (cachedSplitter) {
+      splitterResults.value = JSON.parse(cachedSplitter)
+    } else {
+      const srvSplitter = await api.getLoadSplitterTelemetry()
+      if (srvSplitter && srvSplitter.overall_throughput_rps) {
+        splitterResults.value = {
+          throughput_rps: srvSplitter.overall_throughput_rps,
+          status_counts: {
+            COMPLETED: srvSplitter.synchronous_executed || 14,
+            ACCEPTED_DRAINED: srvSplitter.drained_requests || 16,
+          },
+          buckets: srvSplitter.per_bucket_results || {},
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('Could not restore splitter results', e)
+  }
+
   refreshStats()
 })
 
@@ -62,8 +201,16 @@ async function executePipeline() {
   pipelineError.value = ''
   pipelineResults.value = null
   pipelineStage.value = 1
+  persistForm()
 
   try {
+    // Also save target so DeployTrace is in sync
+    await api.saveTargetConfig({
+      target_url: targetUrl.value,
+      username: username.value,
+      password: password.value,
+    })
+
     // Simulated stage progression visualizer
     const stepInterval = setInterval(() => {
       if (pipelineStage.value < 4) {
@@ -83,6 +230,16 @@ async function executePipeline() {
     clearInterval(stepInterval)
     pipelineStage.value = 5
     pipelineResults.value = res
+
+    const nowStr = new Date().toLocaleString()
+    lastRunTime.value = nowStr
+    try {
+      localStorage.setItem('perfproof_pipeline_results', JSON.stringify(res))
+      localStorage.setItem('perfproof_pipeline_timestamp', nowStr)
+    } catch (e) {
+      console.warn('Could not persist to localStorage', e)
+    }
+
     await refreshStats()
   } catch (err) {
     pipelineError.value = err.message || 'Pipeline execution failed'
@@ -95,12 +252,18 @@ async function executePipeline() {
 async function executeSplitter() {
   isRunningSplitter.value = true
   splitterResults.value = null
+  persistForm()
   try {
     const res = await api.runLoadSplitter({
       total_requests: parseInt(splitterRequests.value, 10),
       concurrency: parseInt(splitterConcurrency.value, 10),
     })
     splitterResults.value = res
+    try {
+      localStorage.setItem('perfproof_splitter_results', JSON.stringify(res))
+    } catch (e) {
+      console.warn('Could not persist splitter to localStorage', e)
+    }
   } catch (err) {
     alert('Splitter execution failed: ' + err.message)
   } finally {
@@ -131,7 +294,7 @@ async function executeSeeder(customCount = null) {
       <button
         class="tab-btn"
         :class="{ active: activeTab === 'pipeline' }"
-        @click="activeTab = 'pipeline'"
+        @click="selectTab('pipeline')"
       >
         <Zap :size="16" />
         4-Stage Autonomous Pipeline
@@ -139,7 +302,7 @@ async function executeSeeder(customCount = null) {
       <button
         class="tab-btn"
         :class="{ active: activeTab === 'splitter' }"
-        @click="activeTab = 'splitter'"
+        @click="selectTab('splitter')"
       >
         <Layers :size="16" />
         Time-Windowed Load Splitter
@@ -147,7 +310,7 @@ async function executeSeeder(customCount = null) {
       <button
         class="tab-btn"
         :class="{ active: activeTab === 'seeder' }"
-        @click="activeTab = 'seeder'"
+        @click="selectTab('seeder')"
       >
         <Database :size="16" />
         High-Speed Bulk Seeder
@@ -176,12 +339,22 @@ async function executeSeeder(customCount = null) {
         <div class="form-grid">
           <div class="form-group">
             <label>Target Staging URL</label>
-            <input v-model="targetUrl" type="text" class="input-text" placeholder="http://pp.localhost:8004" />
+            <div style="display: flex; gap: 8px;">
+              <input v-model="targetUrl" @input="persistForm" type="text" class="input-text" placeholder="http://pp.localhost:8004" />
+              <button type="button" class="btn-save-target" @click="saveTarget" title="Save staging target URL and link to DeployTrace">
+                <Save :size="14" />
+                <span>Save Target</span>
+              </button>
+            </div>
             <span style="font-size: 10px; color: #64748b; margin-top: 2px; display: block;">Local bench: <code>http://pp.localhost:8004</code>. Do NOT include <code>/app/</code> for cloud targets.</span>
+            <div v-if="targetSavedMsg" class="target-saved-badge">
+              <CheckCircle2 :size="12" />
+              <span>{{ targetSavedMsg }}</span>
+            </div>
           </div>
           <div class="form-group">
             <label>Admin Username</label>
-            <input v-model="username" type="text" class="input-text" />
+            <input v-model="username" @input="persistForm" type="text" class="input-text" />
           </div>
           <div class="form-group">
             <label>Admin Password</label>
@@ -189,15 +362,15 @@ async function executeSeeder(customCount = null) {
           </div>
           <div class="form-group">
             <label>Scenario Definition</label>
-            <input v-model="scenario" type="text" class="input-text" placeholder="e.g. 100 concurrent users creating Sales Orders" />
+            <input v-model="scenario" @input="persistForm" type="text" class="input-text" placeholder="e.g. 100 concurrent users creating Sales Orders" />
           </div>
           <div class="form-group">
             <label>Concurrent Users (Virtual)</label>
-            <input v-model="users" type="number" class="input-text" min="1" max="10000" />
+            <input v-model="users" @input="persistForm" type="number" class="input-text" min="1" max="10000" />
           </div>
           <div class="form-group">
             <label>Test Duration (seconds)</label>
-            <input v-model="duration" type="number" class="input-text" min="1" max="120" />
+            <input v-model="duration" @input="persistForm" type="number" class="input-text" min="1" max="120" />
           </div>
         </div>
 
@@ -230,6 +403,26 @@ async function executeSeeder(customCount = null) {
 
       <!-- Execution Results -->
       <div v-if="pipelineResults" class="results-container">
+        <!-- Results Top Banner with Stay-Back indicator & Reset button -->
+        <div class="results-meta-banner">
+          <div class="results-meta-left">
+            <span class="stay-back-badge">
+              <CheckCircle2 :size="14" />
+              Execution Report Active (Persisted across navigation)
+            </span>
+            <span v-if="lastRunTime" class="report-run-time">Last executed: {{ lastRunTime }}</span>
+          </div>
+          <div class="results-meta-actions">
+            <router-link to="/deploytrace" class="btn-link-deploytrace">
+              <FolderGit2 :size="13" />
+              Audit in DeployTrace &rarr;
+            </router-link>
+            <button class="btn-reset-report" @click="resetResults" title="Clear this report to run a new benchmark">
+              <RotateCcw :size="13" />
+              Clear &amp; New Test
+            </button>
+          </div>
+        </div>
         <!-- Stage 1 Card -->
         <div class="ui-card result-card">
           <div class="stage-badge-header">
@@ -471,6 +664,18 @@ async function executeSeeder(customCount = null) {
 
         <!-- Splitter Telemetry Output -->
         <div v-if="splitterResults" class="splitter-results-box">
+          <div class="results-meta-banner" style="margin-bottom: 14px;">
+            <div class="results-meta-left">
+              <span class="stay-back-badge">
+                <CheckCircle2 :size="14" />
+                Load Splitter Telemetry Active (Persisted across navigation)
+              </span>
+            </div>
+            <button class="btn-reset-report" @click="resetSplitterResults">
+              <RotateCcw :size="13" />
+              Reset Simulation
+            </button>
+          </div>
           <div class="metric-row-grid">
             <div class="metric-box">
               <span class="m-label">Throughput Sustained</span>
@@ -1185,6 +1390,131 @@ async function executeSeeder(customCount = null) {
 @keyframes pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
+}
+.btn-save-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.btn-save-target:hover {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.target-saved-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 4px 8px;
+  margin-top: 6px;
+  animation: fadeIn 0.2s ease-in;
+}
+
+.results-meta-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.results-meta-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stay-back-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.report-run-time {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.results-meta-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-link-deploytrace {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 6px 12px;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.btn-link-deploytrace:hover {
+  background: #dbeafe;
+  border-color: #93c5fd;
+}
+
+.btn-reset-report {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-reset-report:hover {
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #94a3b8;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 </style>
 

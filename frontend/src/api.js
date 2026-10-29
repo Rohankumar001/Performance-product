@@ -90,5 +90,8 @@ export const api = {
   getLoadSplitterTelemetry: () => callApi('pipeline.get_load_splitter_telemetry'),
   seedBulkOrders: (count) => callApi('pipeline.seed_bulk_orders', { count }),
   getOrderStats: () => callApi('pipeline.get_order_stats'),
+  saveTargetConfig: (args) => callApi('pipeline.save_target_config', args),
+  getTargetConfig: () => callApi('pipeline.get_target_config'),
+  getLatestPipelineRun: () => callApi('pipeline.get_latest_pipeline_run'),
 }
 

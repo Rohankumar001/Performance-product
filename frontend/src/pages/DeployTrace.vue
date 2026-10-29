@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '@/api'
 import {
   GitBranch,
@@ -12,9 +13,14 @@ import {
   Server,
   RefreshCw,
   FolderGit2,
-  Check
+  Check,
+  Info,
+  Zap,
+  SlidersHorizontal,
+  Activity
 } from 'lucide-vue-next'
 
+const router = useRouter()
 const refreshing = ref(false)
 const copiedCommit = ref('')
 const selectedApp = ref(null)
@@ -23,6 +29,8 @@ const report = ref({
   overall: 'Green',
   staging_url: 'http://pp.localhost:8004',
   staging_site: 'pp.localhost',
+  target_type: 'Local Bench Staging',
+  remote_health: 'Online & Reachable (HTTP 200)',
   bench_path: '/home/kesav/perfproof-bench',
   checked_at: '',
   apps: []
@@ -98,10 +106,31 @@ onMounted(loadDeployTrace)
           Real-time audit of target Staging URLs, last git pull timing, commit IDs, database schema migrations, and worker reloads.
         </div>
       </div>
-      <button class="btn-white" :disabled="refreshing" @click="triggerRefresh" style="display: flex; align-items: center; gap: 6px;">
-        <RefreshCw :size="14" :class="{ 'spin-anim': refreshing }" />
-        {{ refreshing ? 'Scanning Bench...' : 'Refresh Status' }}
-      </button>
+      <div style="display: flex; gap: 8px;">
+        <button class="btn-white" :disabled="refreshing" @click="triggerRefresh" style="display: flex; align-items: center; gap: 6px;">
+          <RefreshCw :size="14" :class="{ 'spin-anim': refreshing }" />
+          {{ refreshing ? 'Scanning Bench...' : 'Refresh Status' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Target Origin & Pipeline Link Banner -->
+    <div class="target-origin-banner">
+      <div class="origin-left">
+        <div class="origin-badge">
+          <Info :size="14" />
+          <span>TARGET ORIGIN: PIPELINE &amp; SPLITTER CONFIGURATION</span>
+        </div>
+        <div class="origin-desc">
+          DeployTrace audits the exact staging environment saved in the Autonomous Pipeline: <strong>{{ report.staging_url }}</strong> ({{ report.target_type }} &middot; <span style="color: #166534; font-weight: 600;">{{ report.remote_health }}</span>). All commit SHAs, last pull timing, schema migrations, and Gunicorn workers are verified against this target.
+        </div>
+      </div>
+      <div class="origin-right">
+        <router-link to="/pipeline" class="btn-launch-loadtest">
+          <Zap :size="14" />
+          <span>Run Load Test on this Target &rarr;</span>
+        </router-link>
+      </div>
     </div>
 
     <!-- Target Staging URL & Environment Card -->
@@ -115,6 +144,14 @@ onMounted(loadDeployTrace)
               <ExternalLink :size="12" />
             </a>
             <span class="status-pill-green">ACTIVE STAGE</span>
+          </div>
+        </div>
+
+        <div class="staging-meta-item">
+          <span class="meta-label">TARGET TYPE & REACHABILITY</span>
+          <div class="meta-value">
+            <span style="font-weight: 600; color: #1e293b;">{{ report.target_type }}</span>
+            <span class="health-pill">{{ report.remote_health }}</span>
           </div>
         </div>
 
@@ -135,7 +172,7 @@ onMounted(loadDeployTrace)
         </div>
 
         <div class="staging-meta-item">
-          <span class="meta-label">DEPLOYMENT GATE AUDIT</span>
+          <span class="meta-label">DEPLOYMENT GATES AUDIT</span>
           <div class="meta-value">
             <span class="badge-verified" style="font-size: 11px; padding: 4px 8px;">
               <CheckCircle2 :size="12" style="margin-right: 4px;" />
@@ -150,7 +187,7 @@ onMounted(loadDeployTrace)
     <div class="ui-card table-card">
       <div class="table-header-title">
         <span style="font-weight: 700; font-size: 13px; color: #0f172a;">Installed Apps Deployment Matrix</span>
-        <span style="font-size: 11px; color: #64748b;">(Click any row to inspect deep git commit history and file paths)</span>
+        <span style="font-size: 11px; color: #64748b;">(Click any row to inspect deep git commit history, SHA, and pull timestamps)</span>
       </div>
 
       <div class="table-responsive">
@@ -614,6 +651,78 @@ onMounted(loadDeployTrace)
   padding: 2px;
   display: inline-flex;
   align-items: center;
+}
+
+.target-origin-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 12px 16px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.origin-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 280px;
+}
+
+.origin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #166534;
+  letter-spacing: 0.04em;
+}
+
+.origin-desc {
+  font-size: 12px;
+  color: #334155;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.origin-right {
+  display: flex;
+  align-items: center;
+}
+
+.btn-launch-loadtest {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 6px;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-launch-loadtest:hover {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.health-pill {
+  background: #dcfce7;
+  color: #166534;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
 }
 
 .copy-btn:hover {

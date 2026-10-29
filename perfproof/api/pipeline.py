@@ -5,6 +5,56 @@ from perfproof.load_splitter.api import get_splitter_stats
 
 
 @frappe.whitelist(allow_guest=True)
+def save_target_config(target_url: str, username: str = "Administrator", password: str = ""):
+    """Persist the active staging target configuration across Pipeline, Splitter, and DeployTrace."""
+    clean_url = str(target_url or "http://pp.localhost:8004").strip().rstrip("/")
+    import re
+    clean_url = re.sub(r"/(app|desk)(/.*)?$", "", clean_url)
+
+    frappe.db.set_default("perfproof_target_url", clean_url)
+    frappe.db.set_default("perfproof_target_username", username)
+    if password:
+        frappe.db.set_default("perfproof_target_password", password)
+    frappe.db.commit()
+
+    import json
+    cfg = {
+        "target_url": clean_url,
+        "username": username,
+        "has_password": bool(password or frappe.db.get_default("perfproof_target_password")),
+        "saved_on": frappe.utils.now(),
+    }
+    frappe.cache().set_value("perfproof_target_staging_config", json.dumps(cfg))
+    return cfg
+
+
+@frappe.whitelist(allow_guest=True)
+def get_target_config():
+    """Retrieve the saved active staging target configuration."""
+    target_url = frappe.db.get_default("perfproof_target_url") or "http://pp.localhost:8004"
+    username = frappe.db.get_default("perfproof_target_username") or "Administrator"
+    has_pwd = bool(frappe.db.get_default("perfproof_target_password"))
+    return {
+        "target_url": target_url,
+        "username": username,
+        "has_password": has_pwd,
+    }
+
+
+@frappe.whitelist(allow_guest=True)
+def get_latest_pipeline_run():
+    """Retrieve the latest cached pipeline run report so it stays back after navigation."""
+    import json
+    raw = frappe.cache().get_value("perfproof_latest_pipeline_telemetry")
+    if raw:
+        try:
+            return json.loads(raw)
+        except Exception:
+            pass
+    return None
+
+
+@frappe.whitelist(allow_guest=True)
 def run_full_pipeline(
     target_url: str = "http://pp.localhost:8004",
     username: str = "Administrator",
@@ -14,6 +64,9 @@ def run_full_pipeline(
     duration: int = 5,
 ):
     """Execute the 4-stage autonomous performance engineering pipeline via API."""
+    # Persist the active target URL for DeployTrace and other views
+    save_target_config(target_url=target_url, username=username, password=password)
+
     pipeline = PerformancePipeline(target_url=target_url)
     results = pipeline.run_all(
         username=username,

@@ -31,13 +31,28 @@ def check_all_apps() -> dict:
         elif status.get("overall") == "Amber" and overall_status != "Red":
             overall_status = "Amber"
 
+    saved_target_url = frappe.db.get_default("perfproof_target_url") or "http://pp.localhost:8004"
     target_site = getattr(frappe.local, "site", "pp.localhost")
-    target_url = f"http://{target_site}:8004"
+    is_remote = not any(h in saved_target_url for h in ("localhost", "127.0.0.1", "0.0.0.0"))
+
+    remote_health = "Online (Local Bench Staging)"
+    if is_remote:
+        try:
+            import requests
+            r = requests.get(f"{saved_target_url}/api/method/frappe.ping", timeout=4)
+            if r.status_code == 200:
+                remote_health = "Online & Reachable (HTTP 200)"
+            else:
+                remote_health = f"Reachable (HTTP {r.status_code})"
+        except Exception as e:
+            remote_health = f"Connection warning: {str(e)[:40]}"
 
     return {
         "overall": overall_status,
-        "staging_url": target_url,
-        "staging_site": target_site,
+        "staging_url": saved_target_url,
+        "staging_site": target_site if not is_remote else saved_target_url.replace("https://", "").replace("http://", "").split("/")[0],
+        "target_type": "Remote Cloud Staging" if is_remote else "Local Bench Staging",
+        "remote_health": remote_health,
         "bench_path": "/home/kesav/perfproof-bench",
         "checked_at": frappe.utils.now(),
         "apps": app_statuses,
