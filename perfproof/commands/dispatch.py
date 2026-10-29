@@ -86,8 +86,71 @@ def dispatch(
 
     elif action == "seed":
         assert_stage_site()
-        click.echo(f"Seeding demo data with profile: {profile}...")
-        click.echo("Seeding completed.")
+        import time
+        from perfproof.pipeline.orchestrator import ensure_prerequisites
+
+        prereqs = ensure_prerequisites(target_concurrency=20)
+        company = prereqs.get("company", "Pre production Setup")
+        users = prereqs.get("users", ["Administrator"])
+
+        # Determine count from profile
+        count_map = {"small": 1000, "medium": 5000, "large": 20000, "100k": 100000}
+        if str(profile).isdigit():
+            target_count = int(profile)
+        else:
+            target_count = count_map.get(str(profile).lower(), 5000)
+
+        click.secho(f"\n[BULK SEEDING] Populating {target_count:,} real Sales Orders across virtual users...", fg="cyan", bold=True)
+        now_ts = frappe.utils.now()
+        today_val = frappe.utils.today()
+        time_val = "14:30:00"
+        batch_size = 2000
+
+        start_num = frappe.db.sql("SELECT count(*) FROM `tabSales Order`")[0][0]
+        t0 = time.time()
+
+        with click.progressbar(length=target_count, label="Generating Orders") as bar:
+            for b in range(0, target_count, batch_size):
+                p_rows = []
+                i_rows = []
+                chunk = min(batch_size, target_count - b)
+                for i in range(1, chunk + 1):
+                    idx = start_num + b + i
+                    docname = f"SAL-ORD-BULK-{idx:06d}"
+                    owner = users[idx % len(users)]
+                    p_rows.append((
+                        docname, now_ts, now_ts, owner, owner, 0, 0,
+                        company, "SAL-ORD-.YYYY.-", "Test Customer", "Test Customer",
+                        "Sales", today_val, today_val, time_val, "Draft", 300.0, 300.0, "INR"
+                    ))
+                    i_rows.append((
+                        frappe.generate_hash(length=10), now_ts, now_ts, owner, owner, 0, 1,
+                        "TEST-ITEM-01", "Test Item 01", 2.0, "Nos", 150.0, 300.0, 300.0,
+                        docname, "items", "Sales Order"
+                    ))
+                frappe.db.bulk_insert(
+                    "Sales Order",
+                    fields=["name", "creation", "modified", "modified_by", "owner", "docstatus", "idx",
+                            "company", "naming_series", "customer", "customer_name",
+                            "order_type", "transaction_date", "delivery_date", "transaction_time",
+                            "status", "net_total", "grand_total", "currency"],
+                    values=p_rows
+                )
+                frappe.db.bulk_insert(
+                    "Sales Order Item",
+                    fields=["name", "creation", "modified", "modified_by", "owner", "docstatus", "idx",
+                            "item_code", "item_name", "qty", "stock_uom", "rate", "amount", "base_amount",
+                            "parent", "parentfield", "parenttype"],
+                    values=i_rows
+                )
+                frappe.db.commit()
+                bar.update(chunk)
+
+        dt = time.time() - t0
+        total_now = frappe.db.sql("SELECT count(*) FROM `tabSales Order`")[0][0]
+        click.secho(f"\n✓ Successfully seeded {target_count:,} Sales Orders in {dt:.2f}s ({target_count/max(dt,0.01):.1f} orders/sec)", fg="green", bold=True)
+        click.echo(f"  • Total Sales Orders now in database: {total_now:,}")
+        click.echo(f"  • Distributed across: {len(users)} virtual sales users")
 
     elif action == "anonymise":
         assert_stage_site()
