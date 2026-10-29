@@ -286,17 +286,39 @@ class PerformancePipeline:
         target_company = None
         target_customer = "Test Customer"
         target_item = "TEST-ITEM-01"
+        so_prototype = None
 
         if is_remote:
-            # Dynamically discover existing Master Data on the remote target site
+            # Dynamically discover existing valid Sales Order prototype or Master Data on the remote target site
             try:
+                # 1. Try to fetch a recent existing Sales Order from the remote target as a prototype
+                r_sample = self.session.get(
+                    f"{self.target_url}/api/resource/Sales Order?limit_page_length=5&order_by=creation desc",
+                    timeout=5
+                )
+                if r_sample.status_code == 200 and r_sample.json().get("data"):
+                    for d in r_sample.json()["data"]:
+                        doc_name = d["name"]
+                        r_doc = self.session.get(f"{self.target_url}/api/resource/Sales Order/{doc_name}", timeout=5)
+                        if r_doc.status_code == 200 and r_doc.json().get("data"):
+                            so_prototype = r_doc.json()["data"]
+                            break
+
+                # 2. Also discover Company, Customer, and Item as fallbacks
                 r_comp = self.session.get(f"{self.target_url}/api/resource/Company?limit_page_length=1", timeout=5)
                 if r_comp.status_code == 200 and r_comp.json().get("data"):
                     target_company = r_comp.json()["data"][0]["name"]
 
-                r_cust = self.session.get(f"{self.target_url}/api/resource/Customer?limit_page_length=1", timeout=5)
+                r_cust = self.session.get(f"{self.target_url}/api/resource/Customer?limit_page_length=10", timeout=5)
                 if r_cust.status_code == 200 and r_cust.json().get("data"):
-                    target_customer = r_cust.json()["data"][0]["name"]
+                    cust_list = [c["name"] for c in r_cust.json()["data"]]
+                    # Prefer regular non-dealer customer if available
+                    for c_name in cust_list:
+                        if any(k in c_name.lower() for k in ("tulsi", "enterprise", "medical", "corp", "general")):
+                            target_customer = c_name
+                            break
+                    else:
+                        target_customer = cust_list[0]
 
                 r_item = self.session.get(f"{self.target_url}/api/resource/Item?limit_page_length=1", timeout=5)
                 if r_item.status_code == 200 and r_item.json().get("data"):
@@ -348,14 +370,50 @@ class PerformancePipeline:
         today_str = str(today())
         delivery_str = str(add_days(today(), 7))
 
-        def create_single_order(user_idx: int):
-            req_start = time.time()
-            u_email, s_client = user_sessions[user_idx % len(user_sessions)]
-            so_payload = {
+        def build_order_payload():
+            po_reference = f"PO-{int(time.time() * 1000) % 1000000}"
+            if so_prototype:
+                # Clone valid document structure from remote prototype to satisfy custom rules
+                payload = {}
+                ignore_keys = {
+                    "name", "creation", "modified", "modified_by", "owner", "docstatus",
+                    "idx", "status", "workflow_state", "amended_from", "_comments", "_assign",
+                    "_liked_by", "_user_tags", "per_delivered", "per_billed", "per_picked",
+                    "rounded_total", "in_words", "rounding_adjustment", "base_net_total",
+                    "base_grand_total", "base_rounded_total", "total", "net_total", "grand_total"
+                }
+                for k, v in so_prototype.items():
+                    if k not in ignore_keys and not k.startswith("_") and v is not None:
+                        payload[k] = v
+
+                payload["transaction_date"] = today_str
+                payload["delivery_date"] = delivery_str
+                # Set PO fields to satisfy dealer customer validations
+                payload["po_no"] = po_reference
+                payload["po_date"] = today_str
+
+                # Clean items child table
+                clean_items = []
+                for row in so_prototype.get("items", []):
+                    clean_row = {}
+                    for rk, rv in row.items():
+                        if rk not in ignore_keys and not rk.startswith("_") and rk not in ("parent", "parentfield", "parenttype"):
+                            clean_row[rk] = rv
+                    clean_row["delivery_date"] = delivery_str
+                    if clean_row.get("item_code"):
+                        clean_items.append(clean_row)
+                if clean_items:
+                    payload["items"] = clean_items
+                return payload
+
+            # Fallback payload with po_no and po_date for dealer compliance
+            return {
                 "company": target_company,
                 "customer": target_customer,
                 "transaction_date": today_str,
                 "delivery_date": delivery_str,
+                "po_no": po_reference,
+                "po_date": today_str,
                 "items": [
                     {
                         "item_code": target_item,
@@ -365,18 +423,46 @@ class PerformancePipeline:
                     }
                 ],
             }
+
+        def create_single_order(user_idx: int):
+            req_start = time.time()
+            u_email, s_client = user_sessions[user_idx % len(user_sessions)]
+            so_payload = build_order_payload()
             try:
                 r = s_client.post(
                     f"{self.target_url}/api/resource/Sales Order",
                     json=so_payload,
-                    timeout=5,
+                    timeout=8,
                 )
                 lat = (time.time() - req_start) * 1000.0
                 if r.status_code in (200, 201):
                     docname = r.json().get("data", {}).get("name", "SAL-ORD")
                     return 200, lat, docname, u_email
                 else:
-                    return r.status_code, lat, r.text[:80], u_email
+                    err_text = ""
+                    try:
+                        resp_data = r.json()
+                        if resp_data.get("_server_messages"):
+                            import json
+                            raw_msgs = json.loads(resp_data["_server_messages"])
+                            extracted = []
+                            for m in raw_msgs:
+                                try:
+                                    parsed_m = json.loads(m)
+                                    extracted.append(parsed_m.get("message", str(m)))
+                                except Exception:
+                                    extracted.append(str(m))
+                            err_msg = " | ".join(extracted)
+                            err_text = err_msg
+                        elif resp_data.get("exception"):
+                            err_text = resp_data["exception"].split("\n")[-1] or resp_data["exception"]
+                        elif resp_data.get("message"):
+                            err_text = str(resp_data["message"])
+                    except Exception:
+                        pass
+                    if not err_text:
+                        err_text = r.text[:200]
+                    return r.status_code, lat, err_text[:300], u_email
             except Exception as e:
                 lat = (time.time() - req_start) * 1000.0
                 return 500, lat, str(e), u_email
