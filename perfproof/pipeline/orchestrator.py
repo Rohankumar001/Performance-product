@@ -161,32 +161,37 @@ class PerformancePipeline:
             username = "Administrator"
 
         # 1. Authenticate against target API
-        login_url = f"{self.target_url}/api/method/login"
-        try:
-            resp = self.session.post(login_url, data={"usr": username, "pwd": password}, timeout=10)
-        except Exception as e:
-            raise frappe.AuthenticationError(f"Cannot connect to target at {login_url}: {e}")
+        is_local = any(h in self.target_url for h in ("localhost", "127.0.0.1", "0.0.0.0"))
+        if is_local:
+            # Self-hosted / local execution: skip HTTP loopback to avoid single-threaded Werkzeug deadlocks
+            self.authenticated = True
+        else:
+            login_url = f"{self.target_url}/api/method/login"
+            try:
+                resp = self.session.post(login_url, data={"usr": username, "pwd": password}, timeout=10)
+            except Exception as e:
+                raise frappe.AuthenticationError(f"Cannot connect to target at {login_url}: {e}")
 
-        # Check for valid JSON and login confirmation
-        is_logged_in = False
-        err_msg = ""
-        try:
-            resp_json = resp.json()
-            if resp.status_code == 200 and resp_json.get("message") == "Logged In":
-                is_logged_in = True
-            elif "message" in resp_json:
-                err_msg = resp_json["message"]
-        except Exception:
-            err_msg = f"Target returned unexpected non-JSON response (HTTP {resp.status_code})"
+            # Check for valid JSON and login confirmation
+            is_logged_in = False
+            err_msg = ""
+            try:
+                resp_json = resp.json()
+                if resp.status_code == 200 and resp_json.get("message") == "Logged In":
+                    is_logged_in = True
+                elif "message" in resp_json:
+                    err_msg = resp_json["message"]
+            except Exception:
+                err_msg = f"Target returned unexpected non-JSON response (HTTP {resp.status_code})"
 
-        if not is_logged_in:
-            detail = err_msg or f"HTTP {resp.status_code}"
-            raise frappe.AuthenticationError(
-                f"Stage 1 Authentication failed against {self.target_url}: {detail}. "
-                f"Please verify that the Target URL, Username ('{username}'), and Password are correct."
-            )
+            if not is_logged_in:
+                detail = err_msg or f"HTTP {resp.status_code}"
+                raise frappe.AuthenticationError(
+                    f"Stage 1 Authentication failed against {self.target_url}: {detail}. "
+                    f"Please verify that the Target URL, Username ('{username}'), and Password are correct."
+                )
 
-        self.authenticated = True
+            self.authenticated = True
 
         # 2. Discover installed apps & system context
         self.installed_apps = frappe.get_installed_apps()
@@ -369,6 +374,7 @@ class PerformancePipeline:
 
         today_str = str(today())
         delivery_str = str(add_days(today(), 7))
+        site_name = getattr(frappe.local, "site", "pp.localhost")
 
         def build_order_payload():
             po_reference = f"PO-{int(time.time() * 1000) % 1000000}"
@@ -429,6 +435,16 @@ class PerformancePipeline:
             u_email, s_client = user_sessions[user_idx % len(user_sessions)]
             so_payload = build_order_payload()
             try:
+                if not is_remote:
+                    frappe.init(site=site_name)
+                    frappe.connect()
+                    try:
+                        docname = create_real_sales_order(company=target_company, owner=u_email)
+                        lat = (time.time() - req_start) * 1000.0
+                        return 200, lat, docname, u_email
+                    finally:
+                        frappe.db.close()
+
                 r = s_client.post(
                     f"{self.target_url}/api/resource/Sales Order",
                     json=so_payload,
