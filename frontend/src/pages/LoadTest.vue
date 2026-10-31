@@ -2105,11 +2105,17 @@ onUnmounted(() => {
 .metric-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 14px;
+  border-radius: 12px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition: all 0.2s ease;
+}
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+  border-color: #cbd5e1;
 }
 .metric-header {
   display: flex;
@@ -3248,14 +3254,15 @@ onUnmounted(() => {
 }
 .payload-code-block {
   margin: 0;
-  padding: 12px;
+  padding: 14px 16px;
   background: #0f172a;
-  color: #a7f3d0;
-  font-size: 0.75rem;
-  font-family: monospace;
-  max-height: 240px;
+  color: #38bdf8;
+  font-size: 0.775rem;
+  font-family: 'JetBrains Mono', monospace;
+  max-height: 280px;
   overflow-y: auto;
-  line-height: 1.45;
+  line-height: 1.5;
+  border-top: 1px solid #1e293b;
 }
 
 /* --- Modal Styles --- */

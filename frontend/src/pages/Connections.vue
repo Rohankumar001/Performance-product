@@ -17,7 +17,8 @@ import {
   Lock,
   Check,
   Plus,
-  ArrowRight
+  ArrowRight,
+  Play
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -261,6 +262,32 @@ onMounted(() => {
         <button class="btn btn-outline-primary" @click="useLocalDefaults">
           <Zap :size="14" class="text-amber" />
           <span>Auto-Fill Local Bench</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Active Connected Banner with Instant Navigation to Load Testing -->
+    <div v-if="testResult && testResult.status === 'Connected'" class="target-ready-banner">
+      <div class="trb-left">
+        <div class="trb-icon-wrap">
+          <CheckCircle2 :size="22" class="text-emerald-500" />
+        </div>
+        <div class="trb-content">
+          <div class="trb-heading">
+            <span class="trb-title">Target Connected & Ready for Testing</span>
+            <span class="trb-env-chip">{{ form.environment_type }}</span>
+            <span class="trb-url-chip">{{ form.site_url }}</span>
+          </div>
+          <p class="trb-desc">
+            Authenticated as <strong>{{ testResult.user }}</strong> on Frappe <strong>{{ testResult.frappe_version }}</strong>. Discovered <strong>{{ testResult.apps ? testResult.apps.length : 4 }} installed apps</strong> ({{ (testResult.apps || []).join(', ') }}). All load and API testing capabilities enabled.
+          </p>
+        </div>
+      </div>
+      <div class="trb-right">
+        <button type="button" class="btn-launch-cockpit" @click="goToLoadTest">
+          <Play :size="15" class="fill-current" />
+          <span>Proceed to Load Testing Cockpit</span>
+          <ArrowRight :size="14" />
         </button>
       </div>
     </div>
@@ -639,8 +666,8 @@ onMounted(() => {
   background: #ffffff;
   padding: 14px 20px;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
 }
 .sub-header-left {
   display: flex;
@@ -663,6 +690,99 @@ onMounted(() => {
   gap: 10px;
 }
 
+/* Target Ready Banner */
+.target-ready-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+  border: 1px solid #86efac;
+  border-radius: 12px;
+  padding: 16px 20px;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.08);
+}
+.trb-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+}
+.trb-icon-wrap {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #d1fae5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(16, 185, 129, 0.2);
+}
+.trb-content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.trb-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.trb-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #065f46;
+}
+.trb-env-chip {
+  font-size: 0.675rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 7px;
+  background: #047857;
+  color: #ffffff;
+  border-radius: 4px;
+}
+.trb-url-chip {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.725rem;
+  color: #065f46;
+  background: #d1fae5;
+  padding: 1px 7px;
+  border-radius: 4px;
+  border: 1px solid #a7f3d0;
+}
+.trb-desc {
+  font-size: 0.785rem;
+  color: #047857;
+  margin: 0;
+  line-height: 1.4;
+}
+.trb-right {
+  flex-shrink: 0;
+}
+.btn-launch-cockpit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border: 1px solid #1d4ed8;
+  font-size: 0.825rem;
+  font-weight: 700;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.3);
+}
+.btn-launch-cockpit:hover {
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.4);
+}
+
 /* Grid layout */
 .connections-grid {
   display: grid;
@@ -675,7 +795,7 @@ onMounted(() => {
 .card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
@@ -1079,20 +1199,30 @@ onMounted(() => {
 }
 
 .proceed-cta-box {
-  padding-top: 10px;
+  padding-top: 14px;
   border-top: 1px solid #f1f5f9;
 }
 .btn-proceed {
   width: 100%;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
-  background: #2563eb;
+  padding: 0 18px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  border: 1px solid #1d4ed8;
   color: #ffffff;
-  font-weight: 600;
-  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+  font-size: 0.85rem;
+  font-weight: 700;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
 }
 .btn-proceed:hover {
-  background: #1d4ed8;
+  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
 }
 
 .diagnostic-empty {
