@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import {
+  Server,
   LayoutGrid,
   Search,
   FileText,
@@ -13,6 +14,7 @@ const route = useRoute()
 const router = useRouter()
 
 const navItems = [
+  { name: 'Connections', path: '/connections', icon: Server },
   { name: 'Overview', path: '/overview', icon: LayoutGrid },
   { name: 'Pipeline & Splitter', path: '/pipeline', icon: Zap },
   { name: 'Scanner & Risk Map', path: '/scanner', icon: Search },
@@ -21,6 +23,7 @@ const navItems = [
 
 const currentTitle = computed(() => {
   const p = route.path
+  if (p.startsWith('/connections')) return 'Connection & Source Setup Wizard'
   if (p.startsWith('/pipeline')) return 'Autonomous Pipeline & Dynamic Load Splitter'
   if (p.startsWith('/scanner')) return 'Customization Scanner & Module Risk Map'
   if (p.startsWith('/reports')) return 'Go-Live Readiness Report'

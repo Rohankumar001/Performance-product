@@ -42,6 +42,14 @@ export const api = {
   // Overview
   getOverview: () => callApi('dashboard.get_overview'),
 
+  // Connections & Source Setup Wizard
+  listConnections: () => callApi('connections.list_connections'),
+  getConnection: (name) => callApi('connections.get_connection', { name }),
+  saveConnection: (data) => callApi('connections.save_connection', { data }),
+  testConnectionLive: (data, name) => callApi('connections.test_connection_live', { data, name }),
+  deleteConnection: (name) => callApi('connections.delete_connection', { name }),
+  ensureLocalAdminKeys: () => callApi('connections.ensure_local_admin_keys'),
+
   // Scanner
   getScan: (name) => callApi('dashboard.get_scan', { name }),
   runScan: (env) => callApi('dashboard.run_scan', { env }),

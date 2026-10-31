@@ -1,0 +1,227 @@
+{
+  "actions": [],
+  "allow_rename": 0,
+  "autoname": "field:connection_name",
+  "creation": "2026-10-31 16:10:00.000000",
+  "doctype": "DocType",
+  "engine": "InnoDB",
+  "field_order": [
+    "connection_name",
+    "mode",
+    "environment_type",
+    "confirmed_test_site",
+    "site_url",
+    "site_name",
+    "api_key",
+    "api_secret",
+    "verify_ssl",
+    "section_source",
+    "git_repo_url",
+    "git_branch",
+    "git_token",
+    "col_break_1",
+    "local_bench_path",
+    "source_path",
+    "selected_apps",
+    "section_status",
+    "connection_status",
+    "detected_frappe_version",
+    "detected_apps",
+    "available_capabilities",
+    "last_tested_on",
+    "last_error"
+  ],
+  "fields": [
+    {
+      "fieldname": "connection_name",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Connection Name",
+      "reqd": 1,
+      "unique": 1
+    },
+    {
+      "default": "Local",
+      "fieldname": "mode",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Source Connection Mode",
+      "options": "Local\nRemote + Git\nRemote Only",
+      "reqd": 1
+    },
+    {
+      "default": "Local",
+      "fieldname": "environment_type",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Environment",
+      "options": "Local\nDevelopment\nStaging\nPre-Production\nProduction",
+      "reqd": 1
+    },
+    {
+      "default": "1",
+      "fieldname": "confirmed_test_site",
+      "fieldtype": "Check",
+      "label": "Confirmed Test Environment (Safe for Testing)"
+    },
+    {
+      "fieldname": "site_url",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "label": "Application URL",
+      "reqd": 1
+    },
+    {
+      "fieldname": "site_name",
+      "fieldtype": "Data",
+      "label": "Site Name"
+    },
+    {
+      "fieldname": "api_key",
+      "fieldtype": "Data",
+      "label": "API Key / Username",
+      "reqd": 1
+    },
+    {
+      "fieldname": "api_secret",
+      "fieldtype": "Password",
+      "label": "API Secret / Password",
+      "reqd": 1
+    },
+    {
+      "default": "1",
+      "fieldname": "verify_ssl",
+      "fieldtype": "Check",
+      "label": "Verify SSL Certificate"
+    },
+    {
+      "fieldname": "section_source",
+      "fieldtype": "Section Break",
+      "label": "Source Code Integration"
+    },
+    {
+      "depends_on": "eval:doc.mode=='Remote + Git'",
+      "fieldname": "git_repo_url",
+      "fieldtype": "Data",
+      "label": "Git Repository URL"
+    },
+    {
+      "default": "main",
+      "depends_on": "eval:doc.mode=='Remote + Git'",
+      "fieldname": "git_branch",
+      "fieldtype": "Data",
+      "label": "Git Branch"
+    },
+    {
+      "depends_on": "eval:doc.mode=='Remote + Git'",
+      "fieldname": "git_token",
+      "fieldtype": "Password",
+      "label": "Git Access Token"
+    },
+    {
+      "fieldname": "col_break_1",
+      "fieldtype": "Column Break"
+    },
+    {
+      "depends_on": "eval:doc.mode=='Local'",
+      "fieldname": "local_bench_path",
+      "fieldtype": "Data",
+      "label": "Local Bench Path"
+    },
+    {
+      "fieldname": "source_path",
+      "fieldtype": "Data",
+      "label": "Resolved Source Path",
+      "read_only": 1
+    },
+    {
+      "fieldname": "selected_apps",
+      "fieldtype": "Small Text",
+      "label": "Selected Apps (JSON or comma-separated)"
+    },
+    {
+      "fieldname": "section_status",
+      "fieldtype": "Section Break",
+      "label": "Status & Discovery"
+    },
+    {
+      "default": "Not Tested",
+      "fieldname": "connection_status",
+      "fieldtype": "Select",
+      "in_list_view": 1,
+      "label": "Connection Status",
+      "options": "Not Tested\nConnected\nFailed\nBlocked",
+      "read_only": 1
+    },
+    {
+      "fieldname": "detected_frappe_version",
+      "fieldtype": "Data",
+      "label": "Detected Frappe Version",
+      "read_only": 1
+    },
+    {
+      "fieldname": "detected_apps",
+      "fieldtype": "Code",
+      "label": "Detected Installed Apps",
+      "options": "JSON",
+      "read_only": 1
+    },
+    {
+      "fieldname": "available_capabilities",
+      "fieldtype": "Code",
+      "label": "Available Capabilities",
+      "options": "JSON",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_tested_on",
+      "fieldtype": "Datetime",
+      "label": "Last Verified On",
+      "read_only": 1
+    },
+    {
+      "fieldname": "last_error",
+      "fieldtype": "Small Text",
+      "label": "Last Error Message",
+      "read_only": 1
+    }
+  ],
+  "module": "PerfProof Core",
+  "name": "PerfProof Connection",
+  "naming_rule": "By fieldname",
+  "owner": "Administrator",
+  "permissions": [
+    {
+      "create": 1,
+      "delete": 1,
+      "email": 1,
+      "export": 1,
+      "print": 1,
+      "read": 1,
+      "report": 1,
+      "role": "System Manager",
+      "share": 1,
+      "write": 1
+    },
+    {
+      "create": 1,
+      "delete": 1,
+      "read": 1,
+      "role": "PerfProof Manager",
+      "write": 1
+    },
+    {
+      "read": 1,
+      "role": "PerfProof Developer",
+      "write": 1
+    },
+    {
+      "read": 1,
+      "role": "PerfProof Viewer"
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "states": [],
+  "track_changes": 1
+}
