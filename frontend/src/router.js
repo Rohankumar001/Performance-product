@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Overview from './pages/Overview.vue'
 import Connections from './pages/Connections.vue'
+import LoadTest from './pages/LoadTest.vue'
 import Scanner from './pages/Scanner.vue'
 import Runs from './pages/Runs.vue'
 import RunLive from './pages/RunLive.vue'
@@ -9,8 +10,9 @@ import Settings from './pages/Settings.vue'
 import PipelineRunner from './pages/PipelineRunner.vue'
 
 const routes = [
-  { path: '/', redirect: '/overview' },
+  { path: '/', redirect: '/connections' },
   { path: '/connections', name: 'Connections', component: Connections },
+  { path: '/load-test', name: 'LoadTest', component: LoadTest },
   { path: '/overview', name: 'Overview', component: Overview },
   { path: '/pipeline', name: 'Pipeline', component: PipelineRunner },
   { path: '/scanner', name: 'Scanner', component: Scanner },

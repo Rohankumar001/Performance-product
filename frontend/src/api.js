@@ -50,6 +50,14 @@ export const api = {
   deleteConnection: (name) => callApi('connections.delete_connection', { name }),
   ensureLocalAdminKeys: () => callApi('connections.ensure_local_admin_keys'),
 
+  // JMeter-Style Load Testing
+  getLoadTestTemplates: () => callApi('load_test.get_templates'),
+  listLoadTestPlans: () => callApi('load_test.list_plans'),
+  saveLoadTestPlan: (plan_data) => callApi('load_test.save_plan', { plan_data }),
+  startLoadTest: (plan_data) => callApi('load_test.start_load_test', { plan_data }),
+  getLoadTestStatus: (run_id) => callApi('load_test.get_run_status', { run_id }),
+  stopLoadTest: (run_id) => callApi('load_test.stop_load_test', { run_id }),
+
   // Scanner
   getScan: (name) => callApi('dashboard.get_scan', { name }),
   runScan: (env) => callApi('dashboard.run_scan', { env }),

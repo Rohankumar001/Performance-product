@@ -1,0 +1,115 @@
+"""Frappe API methods for JMeter-style Load Testing."""
+
+import json
+import frappe
+from frappe import _
+from perfproof.load_test.templates import TEMPLATES
+from perfproof.load_test.runner import LoadTestExecutionManager
+
+# Active in-memory runners
+ACTIVE_RUNNERS = {}
+
+
+@frappe.whitelist()
+def get_templates():
+    """Return pre-configured ERPNext and Frappe load testing templates."""
+    return TEMPLATES
+
+
+@frappe.whitelist()
+def list_plans():
+    """List saved test plans from PerfProof Scenario doctype."""
+    scenarios = frappe.get_all(
+        "PerfProof Scenario",
+        fields=["name", "title", "load_profile", "steps_users", "stage_duration_sec", "modified"],
+        order_by="modified desc",
+    )
+    return scenarios
+
+
+@frappe.whitelist()
+def save_plan(plan_data: str | dict):
+    """Save or update a test plan."""
+    if isinstance(plan_data, str):
+        plan_data = json.loads(plan_data)
+
+    title = plan_data.get("title", "Custom Test Plan")
+    thread_group = plan_data.get("thread_group", {})
+    existing = frappe.get_all("PerfProof Scenario", filters={"title": title}, limit=1)
+
+    if existing:
+        doc = frappe.get_doc("PerfProof Scenario", existing[0].name)
+        doc.load_profile = thread_group.get("concurrency_profile", "Stepped")
+        doc.steps_users = str(thread_group.get("virtual_users", 10))
+        doc.stage_duration_sec = int(thread_group.get("duration_sec", 30))
+        doc.scenario_json = json.dumps(plan_data)
+        doc.save(ignore_permissions=True)
+    else:
+        doc = frappe.get_doc({
+            "doctype": "PerfProof Scenario",
+            "title": title,
+            "load_profile": thread_group.get("concurrency_profile", "Stepped"),
+            "steps_users": str(thread_group.get("virtual_users", 10)),
+            "stage_duration_sec": int(thread_group.get("duration_sec", 30)),
+            "scenario_json": json.dumps(plan_data),
+            "validated": 1,
+        })
+        doc.insert(ignore_permissions=True)
+
+    frappe.db.commit()
+    return {"name": doc.name, "status": "Saved"}
+
+
+@frappe.whitelist()
+def start_load_test(plan_data: str | dict):
+    """Launch a concurrent load test."""
+    if isinstance(plan_data, str):
+        plan_data = json.loads(plan_data)
+
+    manager = LoadTestExecutionManager(plan_data)
+    run_id = manager.start_background()
+    ACTIVE_RUNNERS[run_id] = manager
+
+    return {
+        "run_id": run_id,
+        "status": "Running",
+        "title": manager.title,
+        "virtual_users": manager.virtual_users,
+    }
+
+
+@frappe.whitelist()
+def get_run_status(run_id: str):
+    """Fetch real-time telemetry, JMeter aggregate report, and view results tree."""
+    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
+    if cached:
+        try:
+            return json.loads(cached)
+        except Exception:
+            pass
+
+    # Check database if run has completed and cache expired
+    if frappe.db.exists("PerfProof Run", run_id):
+        doc = frappe.get_doc("PerfProof Run", run_id)
+        summary = json.loads(doc.summary_json or "{}")
+        return {
+            "run_id": doc.name,
+            "status": doc.status,
+            "total_samples": sum(s.get("samples", 0) for s in summary.get("aggregate_report", [])),
+            "aggregate_report": summary.get("aggregate_report", []),
+            "totals": summary.get("totals", {}),
+            "resources": summary.get("resources", {}),
+            "view_results_tree": [],
+        }
+
+    return {"status": "Unknown", "run_id": run_id, "aggregate_report": [], "totals": {}}
+
+
+@frappe.whitelist()
+def stop_load_test(run_id: str):
+    """Abort a running load test safely."""
+    manager = ACTIVE_RUNNERS.get(run_id)
+    if manager:
+        manager.stop()
+        return {"status": "Stopping", "run_id": run_id}
+    return {"status": "Not Found", "run_id": run_id}

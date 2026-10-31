@@ -8,6 +8,7 @@ import {
   Search,
   FileText,
   Zap,
+  PlayCircle,
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -15,6 +16,7 @@ const router = useRouter()
 
 const navItems = [
   { name: 'Connections', path: '/connections', icon: Server },
+  { name: 'Load Testing', path: '/load-test', icon: PlayCircle },
   { name: 'Overview', path: '/overview', icon: LayoutGrid },
   { name: 'Pipeline & Splitter', path: '/pipeline', icon: Zap },
   { name: 'Scanner & Risk Map', path: '/scanner', icon: Search },
@@ -24,6 +26,7 @@ const navItems = [
 const currentTitle = computed(() => {
   const p = route.path
   if (p.startsWith('/connections')) return 'Connection & Source Setup Wizard'
+  if (p.startsWith('/load-test')) return 'JMeter Load Test & Performance Cockpit'
   if (p.startsWith('/pipeline')) return 'Autonomous Pipeline & Dynamic Load Splitter'
   if (p.startsWith('/scanner')) return 'Customization Scanner & Module Risk Map'
   if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
@@ -38,6 +41,7 @@ const appPills = ref([])
 const currentSubtitle = computed(() => {
   const p = route.path
   if (p.startsWith('/connections')) return 'Configure & verify target ERPNext/Frappe instances and source code'
+  if (p.startsWith('/load-test')) return 'Virtual Users, HTTP Request Samplers, Dynamic Correlation & Aggregate Reports'
   if (p.startsWith('/pipeline')) return 'Autonomous Concurrency Load Splitter & Stepped Verification'
   if (p.startsWith('/scanner')) return 'Static AST Code Analysis, DocType Risk Map, and Vulnerability Scanner'
   if (p.startsWith('/reports')) return 'Executive Go-Live Readiness Verdict & Benchmark Comparison'

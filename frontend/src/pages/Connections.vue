@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { api } from '@/api'
 import {
   Server,
@@ -15,9 +16,11 @@ import {
   Zap,
   Lock,
   Check,
-  Plus
+  Plus,
+  ArrowRight
 } from 'lucide-vue-next'
 
+const router = useRouter()
 const connections = ref([])
 const activeConnectionName = ref('')
 const isLoading = ref(false)
@@ -229,6 +232,10 @@ async function handleDeleteConnection(name) {
   } catch (e) {
     errorMessage.value = e.message || 'Failed to delete connection.'
   }
+}
+
+function goToLoadTest() {
+  router.push('/load-test')
 }
 
 onMounted(() => {
@@ -539,6 +546,18 @@ onMounted(() => {
                   <span>{{ cap }}</span>
                 </li>
               </ul>
+            </div>
+
+            <!-- Proceed to Load Test CTA -->
+            <div v-if="testResult.status === 'Connected'" class="proceed-cta-box">
+              <button
+                type="button"
+                class="btn btn-primary btn-proceed"
+                @click="goToLoadTest"
+              >
+                <span>Proceed to Load Testing (JMeter Cockpit)</span>
+                <ArrowRight :size="15" />
+              </button>
             </div>
           </div>
 
@@ -1057,6 +1076,23 @@ onMounted(() => {
   gap: 8px;
   font-size: 0.775rem;
   color: #1e293b;
+}
+
+.proceed-cta-box {
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+.btn-proceed {
+  width: 100%;
+  justify-content: space-between;
+  padding: 0 16px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+}
+.btn-proceed:hover {
+  background: #1d4ed8;
 }
 
 .diagnostic-empty {
