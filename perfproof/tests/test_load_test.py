@@ -166,3 +166,43 @@ class TestJMeterLoadTest(unittest.TestCase):
         self.assertIn("Auth Ping", html_text)
         self.assertIn("RUN-TEST-001", html_text)
 
+    def test_ai_plan_generator(self):
+        """Test AI & LLM natural language test plan generation."""
+        from perfproof.api.load_test import generate_ai_plan
+        plan = generate_ai_plan("Simulate 25 virtual users creating Sales Orders with 1.5s think time")
+        self.assertIn("25 Users", plan["title"])
+        self.assertEqual(plan["thread_group"]["virtual_users"], 25)
+        self.assertEqual(plan["thread_group"]["think_time_sec"], 1.5)
+        self.assertTrue(len(plan["samplers"]) >= 3)
+        # Check that dynamic extraction is synthesized
+        has_post = any(s["method"] == "POST" and "sales_order_id" in s.get("variable_name", "") for s in plan["samplers"])
+        self.assertTrue(has_post)
+
+    def test_ai_diagnostics(self):
+        """Test AI diagnostic evaluation of JMeter aggregate telemetry."""
+        from perfproof.load_test.ai_diagnostics import analyze_run_performance
+        telemetry = {
+            "totals": {
+                "samples": 100,
+                "average_ms": 320.0,
+                "p95_ms": 480.0,
+                "error_pct": 0.0,
+                "throughput_rps": 22.5,
+            },
+            "resources": {
+                "cpu_pct": 35.0,
+                "ram_pct": 42.0,
+                "active_db_connections": 4,
+            },
+            "aggregate_report": [
+                {"label": "Auth Ping", "p95_ms": 120.0},
+                {"label": "Sales Order Insert", "p95_ms": 480.0},
+            ],
+        }
+        res = analyze_run_performance(telemetry)
+        self.assertEqual(res["verdict"], "HEALTHY")
+        self.assertIn("Sales Order Insert", res["summary"])
+        self.assertTrue(len(res["findings"]) > 0)
+        self.assertTrue(len(res["recommendations"]) > 0)
+
+

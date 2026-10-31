@@ -149,3 +149,37 @@ def export_run_html(run_id: str):
     return ResultExporter.to_html(data)
 
 
+@frappe.whitelist()
+def generate_ai_plan(prompt: str):
+    """Generate JMeter-compatible load test plan using natural language requirements."""
+    from perfproof.load_test.ai_builder import generate_ai_test_plan
+    return generate_ai_test_plan(prompt)
+
+
+@frappe.whitelist()
+def get_ai_diagnostics(run_id: str):
+    """Perform post-run bottleneck analysis and root-cause diagnostics."""
+    from perfproof.load_test.ai_diagnostics import analyze_run_performance
+    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
+    if cached:
+        try:
+            telemetry = json.loads(cached)
+            return analyze_run_performance(telemetry)
+        except Exception:
+            pass
+
+    if frappe.db.exists("PerfProof Run", run_id):
+        doc = frappe.get_doc("PerfProof Run", run_id)
+        summary = json.loads(doc.summary_json or "{}")
+        return analyze_run_performance(summary)
+
+    return {
+        "verdict": "UNKNOWN",
+        "summary": f"No telemetry data found for run {run_id}.",
+        "findings": [],
+        "recommendations": ["Execute a load test to generate telemetry for diagnostic analysis."],
+        "safe_capacity_users": 0,
+    }
+
+
+

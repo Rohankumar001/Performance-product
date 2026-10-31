@@ -75,7 +75,7 @@ onMounted(async () => {
 })
 
 function triggerNewLoadTest() {
-  router.push('/pipeline')
+  router.push('/load-test')
 }
 
 function compareRuns() {

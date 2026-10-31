@@ -110,3 +110,4 @@ def get_api_catalogue(connection_name: str = "Local Bench (pp.localhost)"):
     """API endpoint to retrieve full DocType and API discovery catalogue."""
     engine = APIDiscoveryEngine(connection_name)
     return engine.discover_all()
+

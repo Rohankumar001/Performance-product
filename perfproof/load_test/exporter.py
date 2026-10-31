@@ -185,3 +185,4 @@ def export_run_html(run_id: str):
     cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
     data = json.loads(cached) if cached else {}
     return ResultExporter.to_html(data)
+

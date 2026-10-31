@@ -61,6 +61,8 @@ export const api = {
   getAPICatalogue: (connection_name) => callApi('load_test.get_api_catalogue', { connection_name }),
   exportRunCSV: (run_id) => callApi('load_test.export_run_csv', { run_id }),
   exportRunHTML: (run_id) => callApi('load_test.export_run_html', { run_id }),
+  generateAIPlan: (prompt) => callApi('load_test.generate_ai_plan', { prompt }),
+  getAIDiagnostics: (run_id) => callApi('load_test.get_ai_diagnostics', { run_id }),
 
   // Scanner
   getScan: (name) => callApi('dashboard.get_scan', { name }),
