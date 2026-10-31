@@ -1,32 +1,12 @@
 import frappe
 from perfproof.analysis import (
-    app_health,
-    concurrency_sensitivity,
-    hook_cost,
-    lock_collision,
     missing_index,
-    naming_series,
-    print_pdf,
-    queue_drain,
     query_in_loop,
-    repeated_work,
     role_speed,
-    row_multiplier,
-    worker_wait,
 )
 
 ANALYZERS = [
-    hook_cost,
-    lock_collision,
-    concurrency_sensitivity,
-    row_multiplier,
     role_speed,
-    repeated_work,
-    naming_series,
-    worker_wait,
-    print_pdf,
-    queue_drain,
-    app_health,
     query_in_loop,
     missing_index,
 ]

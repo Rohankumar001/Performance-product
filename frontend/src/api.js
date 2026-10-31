@@ -66,13 +66,7 @@ export const api = {
   getLockMap: (run) => callApi('dashboard.get_lock_map', { run }),
   getInsights: () => callApi('dashboard.get_insights'),
 
-  // Fix Lab
-  getFix: (finding) => callApi('dashboard.get_fix', { finding }),
-  suggestFix: (finding) => callApi('dashboard.suggest_fix', { finding }),
-  verifyFix: (fix) => callApi('dashboard.verify_fix', { fix }),
-
-  // Capacity & Reports
-  getCapacity: (run) => callApi('dashboard.get_capacity', { run }),
+  // Reports
   saveWorkload: (run, workload) => callApi('dashboard.save_workload', { run, workload }),
   generateReport: (run) => callApi('dashboard.generate_report', { run }),
 

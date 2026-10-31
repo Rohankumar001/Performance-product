@@ -5,65 +5,28 @@ import { api } from '@/api'
 const loading = ref(false)
 
 const overviewData = ref({
-  safeUsers: 450,
-  breakpointUsers: 780,
-  breakpointReason: 'MariaDB CPU fails first',
-  productionTarget: 2000,
-  p95Current: 0.64,
-  p95Before: 1.90,
-  errorCurrent: 0.2,
-  errorBefore: 6.1,
-  findingsCount: 23,
-  criticalCount: 5,
-  highCount: 9,
-  fixesVerified: 7,
-  fixesTotal: 12,
-  notFaster: 3,
-  awaitingReview: 2,
-  appHealth: [
-    { name: 'erpnext', score: 92, color: '#10b981' },
-    { name: 'hrms', score: 88, color: '#10b981' },
-    { name: 'india_compliance', score: 74, color: '#f59e0b' },
-    { name: 'acme_custom', score: 41, color: '#ef4444' }
-  ],
-  topFindings: [
-    {
-      title: 'frappe.get_doc inside a loop on Sales Order validate',
-      subtitle: 'acme_custom/sales_order.py:141 · 28 queries per save',
-      status: 'VERIFIED',
-      type: 'critical'
-    },
-    {
-      title: 'Missing index on tabStock Ledger Entry (item_code, warehouse, posting_date)',
-      subtitle: 'EXPLAIN: full scan, 2.1M rows',
-      status: 'VERIFIED',
-      type: 'critical'
-    },
-    {
-      title: 'Naming series lock held across a commit in Sales Invoice',
-      subtitle: 'SINV-.YYYY.- · 210 ms mean wait at 300 users',
-      status: 'REVIEW',
-      type: 'high'
-    },
-    {
-      title: 'Uncached price list lookup in Delivery Note item hook',
-      subtitle: 'acme_custom/hooks: delivery_note.validate',
-      status: 'VERIFIED',
-      type: 'high'
-    },
-    {
-      title: '"Sales Register" report unfiltered by default',
-      subtitle: 'Query Report · 48 s under load',
-      status: 'NOT FASTER',
-      type: 'critical'
-    }
-  ],
+  safeUsers: null,
+  breakpointUsers: null,
+  breakpointReason: '',
+  productionTarget: null,
+  p95Current: null,
+  p95Before: null,
+  errorCurrent: null,
+  errorBefore: null,
+  findingsCount: 0,
+  criticalCount: 0,
+  highCount: 0,
+  fixesVerified: 0,
+  fixesTotal: 0,
+  notFaster: 0,
+  awaitingReview: 0,
+  appHealth: [],
+  topFindings: [],
   safetyItems: [
-    { label: 'Production', status: 'Blocked from tests' },
-    { label: 'Email & SMS', status: 'Muted · 1,842 held' },
-    { label: 'GST e-invoice', status: 'Mocked · 612 calls' },
-    { label: 'Payment gateway', status: 'Mocked · 96 calls' },
-    { label: 'Test data', status: 'Tagged · cleaned up' }
+    { label: 'Production Sites', status: 'Protected (Fails Closed)' },
+    { label: 'Email & SMS', status: 'Held during tests' },
+    { label: 'External Endpoints', status: 'Mocked on stage' },
+    { label: 'Test Data', status: 'Tracked & cleaned up' }
   ]
 })
 
@@ -128,19 +91,28 @@ onMounted(loadData)
       </div>
     </div>
 
+    <!-- Empty State when No Run Executed Yet -->
+    <div v-if="!overviewData.safeUsers" class="ui-card empty-state-box" style="text-align: center; padding: 48px 24px; margin-bottom: 24px;">
+      <h3 style="font-size: 16px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">No Performance Runs Yet</h3>
+      <p style="font-size: 13px; color: #64748b; max-width: 520px; margin: 0 auto 16px; line-height: 1.5;">
+        Connect to a test site and run a test plan to measure safe concurrency capacity, response time percentiles, and bottleneck limits.
+      </p>
+      <router-link to="/pipeline" class="btn-primary-action" style="display: inline-flex; text-decoration: none; padding: 8px 18px;">
+        Launch Test Plan &rarr;
+      </router-link>
+    </div>
+
     <!-- Top Section: Go-Live Readiness Banner + 4 KPI Cards -->
-    <div class="top-overview-grid">
+    <div v-else class="top-overview-grid">
       <!-- Go-Live Readiness Banner (Left) -->
       <div class="ui-card readiness-banner">
         <div class="readiness-tag">GO-LIVE READINESS</div>
         <div class="readiness-headline">
-          <span class="go-text">GO</span>
+          <span class="go-text">{{ overviewData.errorCurrent < 1.0 ? 'GO' : 'CONDITIONAL' }}</span>
           <span class="go-subtext">up to {{ overviewData.safeUsers }} concurrent users</span>
         </div>
         <p class="readiness-desc">
-          Stage handled the month-end scenario at 320 users after 7 verified fixes. Before
-          the fixes it was a no-go: p95 save time reached 4.8 s at 200 users and MariaDB
-          CPU hit 96%.
+          Measured concurrency sustained up to {{ overviewData.safeUsers }} users with {{ overviewData.errorCurrent }}% error rate.
         </p>
 
         <div class="readiness-metrics">
@@ -154,15 +126,8 @@ onMounted(loadData)
           <div class="metric-row">
             <span class="metric-label">Break point</span>
             <span class="metric-val">
-              <strong>{{ overviewData.breakpointUsers }} users · {{ overviewData.breakpointReason }}</strong>
+              <strong>{{ overviewData.breakpointUsers || 'N/A' }} users · {{ overviewData.breakpointReason || 'None reached' }}</strong>
               <span class="tag-measured">MEASURED</span>
-            </span>
-          </div>
-          <div class="metric-row">
-            <span class="metric-label">Production target</span>
-            <span class="metric-val">
-              <strong>{{ overviewData.productionTarget.toLocaleString() }} users · 3 app servers + report replica</strong>
-              <span class="tag-calculated">CALCULATED</span>
             </span>
           </div>
         </div>
@@ -171,15 +136,14 @@ onMounted(loadData)
       <!-- 4 KPI Cards (Right 2x2 grid) -->
       <div class="kpi-quad-grid">
         <div class="ui-card kpi-box">
-          <div class="kpi-title">p95 response at 320 users</div>
+          <div class="kpi-title">p95 response time</div>
           <div class="kpi-value">{{ overviewData.p95Current }}<span class="kpi-unit">s</span></div>
-          <div class="kpi-delta green-delta">▼ from {{ overviewData.p95Before.toFixed(2) }} s before fixes</div>
+          <div v-if="overviewData.p95Before" class="kpi-delta green-delta">▼ from {{ overviewData.p95Before.toFixed(2) }} s before fixes</div>
         </div>
 
         <div class="ui-card kpi-box">
-          <div class="kpi-title">Error rate at 320 users</div>
+          <div class="kpi-title">Error rate</div>
           <div class="kpi-value">{{ overviewData.errorCurrent }}<span class="kpi-unit">%</span></div>
-          <div class="kpi-delta green-delta">▼ from {{ overviewData.errorBefore }}% (lock timeouts)</div>
         </div>
 
         <div class="ui-card kpi-box">
@@ -194,7 +158,6 @@ onMounted(loadData)
         <div class="ui-card kpi-box">
           <div class="kpi-title">Fixes verified on stage</div>
           <div class="kpi-value">{{ overviewData.fixesVerified }}<span class="kpi-unit" style="font-size: 16px; font-weight: 500; color: #64748b;"> / {{ overviewData.fixesTotal }}</span></div>
-          <div class="kpi-sub">{{ overviewData.notFaster }} not faster · {{ overviewData.awaitingReview }} awaiting review</div>
         </div>
       </div>
     </div>

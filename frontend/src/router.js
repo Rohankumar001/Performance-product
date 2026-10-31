@@ -5,8 +5,6 @@ import Scenarios from './pages/Scenarios.vue'
 import Runs from './pages/Runs.vue'
 import RunLive from './pages/RunLive.vue'
 import Findings from './pages/Findings.vue'
-import FixLab from './pages/FixLab.vue'
-import Capacity from './pages/Capacity.vue'
 import Reports from './pages/Reports.vue'
 import Settings from './pages/Settings.vue'
 import PipelineRunner from './pages/PipelineRunner.vue'
@@ -22,8 +20,6 @@ const routes = [
   { path: '/runs/:name', name: 'RunLive', component: RunLive },
   { path: '/findings', name: 'Findings', component: Findings },
   { path: '/insights', redirect: '/findings' },
-  { path: '/fixlab', name: 'FixLab', component: FixLab },
-  { path: '/capacity', name: 'Capacity', component: Capacity },
   { path: '/reports', name: 'Reports', component: Reports },
   { path: '/settings', name: 'Settings', component: Settings },
 ]

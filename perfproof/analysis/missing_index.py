@@ -3,7 +3,10 @@ import frappe
 
 
 def analyze(run: str) -> list[dict]:
-    """Missing Index: runs EXPLAIN on top query fingerprints and flags full table scans or filesorts."""
+    """Missing Index: runs EXPLAIN on top query fingerprints and flags full table scans or filesorts.
+    
+    Note: Mode A only (requires EXPLAIN on target database).
+    """
     findings = []
 
     queries = frappe.db.sql(

@@ -1,13 +1,12 @@
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { api } from '@/api'
 import {
   LayoutGrid,
   Search,
   SlidersHorizontal,
   BarChart2,
-  Sparkles,
-  Layers,
   FileText,
   Zap,
 } from 'lucide-vue-next'
@@ -20,9 +19,7 @@ const navItems = [
   { name: 'Pipeline & Splitter', path: '/pipeline', icon: Zap },
   { name: 'Scanner & Risk Map', path: '/scanner', icon: Search },
   { name: 'Scenario Builder', path: '/scenarios', icon: SlidersHorizontal },
-  { name: 'Insights', path: '/findings', icon: BarChart2, badge: '23' },
-  { name: 'AI Fix Lab', path: '/fixlab', icon: Sparkles },
-  { name: 'Capacity & Plan', path: '/capacity', icon: Layers },
+  { name: 'Insights', path: '/findings', icon: BarChart2 },
   { name: 'Readiness Report', path: '/reports', icon: FileText },
 ]
 
@@ -30,16 +27,25 @@ const currentTitle = computed(() => {
   const p = route.path
   if (p.startsWith('/pipeline')) return 'Autonomous Pipeline & Dynamic Load Splitter'
   if (p.startsWith('/scanner')) return 'Customization Scanner & Module Risk Map'
-  if (p.startsWith('/scenarios')) return 'AI Scenario Builder'
+  if (p.startsWith('/scenarios')) return 'Scenario Builder'
   if (p.startsWith('/findings') || p.startsWith('/insights')) return 'Insights'
-  if (p.startsWith('/fixlab')) return 'AI Fix Lab'
-  if (p.startsWith('/capacity')) return 'Capacity Planning & Sizing'
   if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
   return 'Overview'
 })
 
-const siteDomain = 'erp-stage.acme.local'
-const appPills = ['Frappe v15.42', 'erpnext', 'hrms', 'india_compliance', 'acme_custom']
+const siteDomain = ref(window.location.hostname || 'Not Connected')
+const appPills = ref([])
+
+onMounted(async () => {
+  try {
+    const cfg = await api.getTargetConfig()
+    if (cfg && cfg.target_url) {
+      siteDomain.value = cfg.target_url.replace(/^https?:\/\//, '').split('/')[0]
+    }
+  } catch (e) {
+    // Keep default
+  }
+})
 
 function triggerNewLoadTest() {
   router.push('/pipeline')

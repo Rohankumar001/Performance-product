@@ -1,7 +1,4 @@
 PerfProof Core
 PerfProof Scenario
 PerfProof Analysis
-PerfProof Fix Lab
 PerfProof Scanner
-PerfProof Capacity
-DeployTrace

@@ -1,14 +1,8 @@
 import json
 import frappe
 from perfproof.analysis.engine import run_all_insights
-from perfproof.capacity.planner import calculate_capacity_plan
 from perfproof.deploytrace_logic.checks import run_all_checks
-from perfproof.fixlab.generators import generate_rule_based_fix
-from perfproof.fixlab.masker import mask_code, unmask_code
-from perfproof.fixlab.providers import get_ai_provider
-from perfproof.fixlab.verifier import verify_fix_micro_run
 from perfproof.safety.guard import assert_stage_site
-from perfproof.scenario.builder import build_scenario_from_text
 from perfproof.scanner import db_customizations, dump_scan, js_rules, python_rules, risk_map
 
 
@@ -43,20 +37,20 @@ def get_overview():
     splitter_data = json.loads(splitter_cache) if splitter_cache else None
     seeder_data = json.loads(seeder_cache) if seeder_cache else None
 
-    # Defaults
-    safe_users = 450
-    breakpoint_users = 780
-    breakpoint_reason = "Single MariaDB thread concurrency limit"
-    p95_current = 0.64
-    p95_before = 1.90
+    # Real measured metrics only - empty state if no run yet
+    safe_users = None
+    breakpoint_users = None
+    breakpoint_reason = None
+    p95_current = None
+    p95_before = None
     error_current = 0.0
-    fixes_verified = 7
-    fixes_total = 12
+    fixes_verified = 0
+    fixes_total = 0
 
     if pipeline_data:
         stage_load = pipeline_data.get("stage_2_load", {})
         concurrency = stage_load.get("concurrency", 100)
-        p95_val = stage_load.get("p95_ms", 640.0)
+        p95_val = stage_load.get("p95_ms", 0.0)
         err_pct = stage_load.get("error_rate_pct", 0.0)
 
         safe_users = concurrency if err_pct < 2.0 else max(10, int(concurrency * 0.7))
@@ -74,22 +68,11 @@ def get_overview():
         else:
             breakpoint_users = int(concurrency * 1.6)
 
-    # Installed app health scores
+    # Installed app list (real apps, no invented scores)
     installed = frappe.get_installed_apps()
-    app_health = []
-    for app in installed:
-        if app == "slowlab":
-            app_health.append({"name": "slowlab", "score": 38, "color": "#ef4444"})
-        elif app == "perfproof":
-            app_health.append({"name": "perfproof", "score": 98, "color": "#10b981"})
-        elif app == "erpnext":
-            app_health.append({"name": "erpnext", "score": 92, "color": "#10b981"})
-        elif app == "frappe":
-            app_health.append({"name": "frappe", "score": 96, "color": "#10b981"})
-        else:
-            app_health.append({"name": app, "score": 75, "color": "#f59e0b"})
+    app_health = [{"name": app} for app in installed]
 
-    # Dynamic Top Findings
+    # Dynamic Top Findings from real data only
     top_findings_list = []
     if pipeline_data and pipeline_data.get("stage_3_profile", {}).get("findings"):
         for f in pipeline_data["stage_3_profile"]["findings"]:
@@ -99,27 +82,6 @@ def get_overview():
                 "status": "VERIFIED" if f.get("finding_id") == "FND-00101" else "REVIEW",
                 "type": "critical" if f.get("severity") == "CRITICAL" else "high",
             })
-    else:
-        top_findings_list = [
-            {
-                "title": "N+1 frappe.get_doc inside Sales Order validate hook",
-                "subtitle": "slowlab/sales_order_hooks.py:12 · 28 queries per save",
-                "status": "VERIFIED",
-                "type": "critical"
-            },
-            {
-                "title": "Missing index on tabStock Ledger Entry (item_code, warehouse, posting_date)",
-                "subtitle": "erpnext/stock_ledger_entry.json:45 · full scan 2.1M rows",
-                "status": "VERIFIED",
-                "type": "critical"
-            },
-            {
-                "title": "Autoname series lock held across long commit in Sales Invoice",
-                "subtitle": "erpnext/accounts/sales_invoice.py:212 · 210 ms mean wait",
-                "status": "REVIEW",
-                "type": "high"
-            }
-        ]
 
     # Database scale
     total_sales_orders = frappe.db.sql("SELECT count(*) FROM `tabSales Order`")[0][0]
@@ -463,7 +425,7 @@ def save_scenario(data: dict | str):
 def build_scenario(text: str):
     assert_stage_site()
     _check_access()
-    return build_scenario_from_text(text)
+    return {"status": "parked", "message": "Natural-language scenario generation is parked. Use declarative forms or HAR recording import."}
 
 
 # -------------------------------------------------------------
@@ -690,126 +652,8 @@ def get_lock_map(run: str | None = None):
 
 
 # -------------------------------------------------------------
-# AI Fix Lab
+# Reports
 # -------------------------------------------------------------
-@frappe.whitelist()
-def get_fix(finding: str):
-    can_see_code = _check_access()
-
-    fix_name = frappe.db.get_value("PerfProof Fix", {"finding": finding}, "name")
-    if not fix_name:
-        return None
-
-    fix_doc = frappe.get_doc("PerfProof Fix", fix_name).as_dict()
-    if not can_see_code:
-        fix_doc["original_code"] = None
-        fix_doc["suggested_code"] = None
-        fix_doc["patch_file"] = None
-
-    return fix_doc
-
-
-@frappe.whitelist()
-def suggest_fix(finding: str):
-    assert_stage_site()
-    _check_access()
-
-    if not frappe.db.exists("PerfProof Finding", finding):
-        frappe.throw(f"Finding {finding} not found")
-
-    fnd = frappe.get_doc("PerfProof Finding", finding)
-    file_path = fnd.file_path
-
-    # Read offending source code if accessible
-    file_content = ""
-    full_path = ""
-    if file_path:
-        import os
-        bench_path = frappe.utils.get_bench_path()
-        candidates = [
-            file_path,
-            os.path.join(bench_path, file_path),
-            os.path.join(bench_path, "apps", file_path),
-        ]
-        for c in candidates:
-            if os.path.exists(c) and os.path.isfile(c):
-                full_path = c
-                try:
-                    with open(c, "r", encoding="utf-8") as f:
-                        file_content = f.read()
-                    break
-                except Exception:
-                    pass
-
-    # Try rule-based deterministic fix first
-    fix_result = generate_rule_based_fix(fnd.as_dict(), file_content)
-
-    # If no rule-based match, query configured AI provider with masked code
-    if not fix_result and file_content:
-        provider = get_ai_provider()
-        if provider:
-            masked, token_map = mask_code(file_content)
-            system = "You are a Frappe Framework performance optimization expert. Generate a fix that is faster and maintains behavioral invariance."
-            user_prompt = f"Finding: {fnd.title}\nSeverity: {fnd.severity}\nEvidence: {fnd.evidence_json}\nMasked Code:\n{masked}"
-            try:
-                ai_resp = provider.complete_json(system, user_prompt)
-                suggested_masked = ai_resp.get("suggested_code", "")
-                fix_result = {
-                    "suggested_code": unmask_code(suggested_masked, token_map),
-                    "explanation": ai_resp.get("explanation", "AI-optimized code structure."),
-                    "frappe_apis_used": ai_resp.get("frappe_apis_used", ""),
-                    "behaviour_risks": ai_resp.get("behaviour_risks", "Verify ledger and child rows."),
-                }
-            except Exception as e:
-                frappe.log_error(f"AI Provider error: {str(e)}", "FixLab")
-
-    # Fallback template if file not on disk
-    if not fix_result:
-        fix_result = {
-            "suggested_code": "# Optimized replacement\n# Use frappe.get_cached_value or bulk queries\n",
-            "explanation": f"Optimize `{fnd.title}` by eliminating redundant loops and using cached lookups.",
-            "frappe_apis_used": "frappe.get_cached_doc",
-            "behaviour_risks": "Low risk.",
-        }
-
-    # Upsert PerfProof Fix record
-    existing_fix = frappe.db.get_value("PerfProof Fix", {"finding": finding}, "name")
-    if existing_fix:
-        fix_doc = frappe.get_doc("PerfProof Fix", existing_fix)
-    else:
-        fix_doc = frappe.new_doc("PerfProof Fix")
-        fix_doc.finding = finding
-
-    fix_doc.verification_status = "Not Verified"
-    fix_doc.explanation = fix_result.get("explanation")
-    fix_doc.frappe_apis_used = fix_result.get("frappe_apis_used")
-    fix_doc.behaviour_risks = fix_result.get("behaviour_risks")
-    fix_doc.original_code = file_content[:5000] if file_content else "# Original file content"
-    fix_doc.suggested_code = fix_result.get("suggested_code", "")[:5000]
-    fix_doc.before_p95_ms = fnd.impact_ms_at_peak or 350.0
-    fix_doc.before_p50_ms = fix_doc.before_p95_ms * 0.4
-    fix_doc.save(ignore_permissions=True)
-    frappe.db.commit()
-
-    return fix_doc.as_dict()
-
-
-@frappe.whitelist()
-def verify_fix(fix: str):
-    assert_stage_site()
-    _check_access()
-    return verify_fix_micro_run(fix)
-
-
-# -------------------------------------------------------------
-# Capacity & Reports
-# -------------------------------------------------------------
-@frappe.whitelist()
-def get_capacity(run: str | None = None):
-    _check_access()
-    return calculate_capacity_plan(run)
-
-
 @frappe.whitelist()
 def save_workload(run: str, workload: dict | str):
     assert_stage_site()
