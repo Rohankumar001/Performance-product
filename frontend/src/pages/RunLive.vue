@@ -77,7 +77,7 @@ onUnmounted(() => {
       </div>
       <div style="display: flex; gap: 8px;">
         <button class="btn btn-danger" @click="handleStop">Stop Run</button>
-        <RouterLink :to="`/findings/${runName}`" class="btn btn-secondary">View Findings</RouterLink>
+        <RouterLink to="/reports" class="btn btn-secondary">View Report</RouterLink>
       </div>
     </div>
 

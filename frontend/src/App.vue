@@ -5,7 +5,6 @@ import { api } from '@/api'
 import {
   LayoutGrid,
   Search,
-  BarChart2,
   FileText,
   Zap,
 } from 'lucide-vue-next'
@@ -17,7 +16,6 @@ const navItems = [
   { name: 'Overview', path: '/overview', icon: LayoutGrid },
   { name: 'Pipeline & Splitter', path: '/pipeline', icon: Zap },
   { name: 'Scanner & Risk Map', path: '/scanner', icon: Search },
-  { name: 'Insights', path: '/findings', icon: BarChart2 },
   { name: 'Readiness Report', path: '/reports', icon: FileText },
 ]
 
@@ -25,7 +23,6 @@ const currentTitle = computed(() => {
   const p = route.path
   if (p.startsWith('/pipeline')) return 'Autonomous Pipeline & Dynamic Load Splitter'
   if (p.startsWith('/scanner')) return 'Customization Scanner & Module Risk Map'
-  if (p.startsWith('/findings') || p.startsWith('/insights')) return 'Insights'
   if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
   return 'Overview'
 })

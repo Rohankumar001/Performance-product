@@ -3,7 +3,6 @@ import Overview from './pages/Overview.vue'
 import Scanner from './pages/Scanner.vue'
 import Runs from './pages/Runs.vue'
 import RunLive from './pages/RunLive.vue'
-import Findings from './pages/Findings.vue'
 import Reports from './pages/Reports.vue'
 import Settings from './pages/Settings.vue'
 import PipelineRunner from './pages/PipelineRunner.vue'
@@ -15,8 +14,6 @@ const routes = [
   { path: '/scanner', name: 'Scanner', component: Scanner },
   { path: '/runs', name: 'Runs', component: Runs },
   { path: '/runs/:name', name: 'RunLive', component: RunLive },
-  { path: '/findings', name: 'Findings', component: Findings },
-  { path: '/insights', redirect: '/findings' },
   { path: '/reports', name: 'Reports', component: Reports },
   { path: '/settings', name: 'Settings', component: Settings },
 ]
