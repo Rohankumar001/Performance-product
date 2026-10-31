@@ -1,43 +1,51 @@
-# PerfProof AI — agent instructions
+# PerfProof — agent instructions
 
-The complete spec is docs/PerfProof_AI_Complete_Build.md. Read the relevant
-Part before writing code.
+Spec: docs/PerfProof_FINAL.md. Read the relevant Part before coding.
+
+THIS APP ALREADY EXISTS. Never run bench new-app. Never delete working code
+except the explicit removals in Part B2. Start with Build step 1.
 
 ## Environment
-Frappe v16 bench at ~/perfproof-bench, site pp.localhost (port 8004),
+Frappe v16 bench at ~/perfproof-bench, site pp.localhost (port 8004).
 Python 3.14, Node 24, MariaDB 11.8, developer mode on.
-Backend: perfproof/ (Python). Frontend: frontend/ (Vue 3 + frappe-ui + ECharts).
+Backend: perfproof/ (Python). Frontend: frontend/ (Vue 3 + Vite).
+Always `bench start`, never `bench serve`.
+
+## The product rule that beats every other preference
+Every message the user sees says three things: what happened, why, and what to
+do next. Plain English. No stack traces in the main view. If you cannot write a
+clear suggested action for an error, the feature is not finished.
 
 ## Versions
-Developed on v16; must analyse v14/v15/v16 client data.
-- Scanner/report code uses public API only (frappe.db.get_all, frappe.get_doc,
-  frappe.qb, SQL on documented tables). No private framework internals.
-- Internals-touching code lives only in perfproof/compat/v14.py, v15.py, v16.py.
-- Never assume a column exists; check first and degrade gracefully.
+PerfProof runs on v16 only. Targets may be v13-v16, reached over the web API.
+- All version-specific code lives in perfproof/compat/ and nowhere else.
+- Never assume a field exists on a target. Check the map, or read one record.
+- If a check cannot run on a version, record that in the results. Never skip
+  silently and never report a zero as if it had been measured.
 
 ## Hard rules
-- Change only apps/perfproof. Never modify frappe or erpnext.
-- This app reads and reports. Never write to site data without asking me first.
-- Every load/scan/cleanup entry point calls assert_stage_site() first.
-- Never add frappe.db.commit() inside doc events.
-- Never use ignore_permissions in user-facing APIs.
-- Viewer role must never receive code, SQL or file paths from any API method.
-- Create DocTypes with field names exactly as the spec lists them.
-- Frontend calls whitelisted API methods only — never the DB directly.
-- Stat tables: bulk_insert at drain, never row-by-row during load.
+- Change only apps/perfproof and apps/slowlab. Never touch frappe or erpnext.
+- Every test and audit entry point calls safety.guard first, and fails closed.
+- The test-site check is a confirm-list, never a list of banned words.
+- Preflight blockers stop a run. They are not warnings and cannot be bypassed.
+- Never store a target's username and password - API key and secret only.
+- Never log or display a git token or API secret, including inside errors.
+- subprocess always takes an argument list. Never shell=True.
+- Never guess a mandatory field value. Ask, with a suggested default.
+- Never show a number that was not measured. No estimates dressed as results.
+- Viewer role never receives source code or file paths from any API method.
+- Frontend calls whitelisted API methods only, never the database.
+- Stat tables: bulk_insert at drain, never row-by-row during a run.
 
 ## Working style
 I am a business analyst, not a developer.
 1. Explain the plan in plain English and wait for my go-ahead before coding.
-2. One task at a time; never jump ahead to a later milestone.
-3. After each change, give the exact bench commands to run and what I should
-   see in the browser if it worked.
-4. Write a test I can run myself from the UI, not only a unit test.
-5. If the spec is ambiguous, ask — do not invent behaviour.
+2. One build step at a time. Never jump ahead.
+3. After each change, give the exact commands and what I should see on screen.
+4. Give me a test I can run myself in the browser, not only a unit test.
+5. If the spec is unclear, ask. Do not invent behaviour.
 
 ## Commands
-- Tests: bench --site pp.localhost run-tests --app perfproof
-- Build UI: cd frontend && yarn build
-- After DocType change: bench --site pp.localhost migrate
-- After JS/CSS change: bench build && bench --site pp.localhost clear-cache
-
+bench --site pp.localhost migrate
+bench --site pp.localhost run-tests --app perfproof
+cd frontend && yarn build
