@@ -587,23 +587,27 @@ onUnmounted(() => {
     <!-- MODULE 1: JMeter Load Testing & Concurrency Runner             -->
     <!-- ============================================================== -->
     <div v-if="activeModule === 'load_test'" class="testing-module">
-      <!-- Cockpit Header Banner -->
-      <div class="cockpit-header">
-        <div class="header-intro">
-          <div class="title-with-pill">
-            <h2 class="title-text">JMeter Load Testing & Concurrency Cockpit</h2>
-            <span class="profile-pill">{{ testPlan.thread_group.concurrency_profile }} Load Profile</span>
+      <!-- Sticky Cockpit Command Bar -->
+      <div class="cockpit-command-bar">
+        <div class="ccb-left">
+          <div class="ccb-title-group">
+            <h3 class="ccb-title">{{ testPlan.title }}</h3>
+            <span class="profile-pill">{{ testPlan.thread_group.concurrency_profile }} Profile</span>
           </div>
-          <p class="intro-desc">
-            Simulate realistic ERPNext transaction bursts with configurable Virtual User threads, ramp-up curves, think time, dynamic JSON correlations, and real-time JMeter aggregate metrics.
-          </p>
+          <div class="ccb-stats-chips">
+            <span class="ccb-chip"><strong>{{ testPlan.thread_group.virtual_users }}</strong> VUs</span>
+            <span class="ccb-chip"><strong>{{ testPlan.thread_group.ramp_up_sec }}s</strong> Ramp</span>
+            <span class="ccb-chip"><strong>{{ testPlan.thread_group.duration_sec }}s</strong> Dur</span>
+            <span class="ccb-chip"><strong>{{ testPlan.thread_group.think_time_sec }}s</strong> Think</span>
+            <span class="ccb-chip ccb-target">Target: pp.localhost:8004</span>
+          </div>
         </div>
 
-        <div class="header-controls">
+        <div class="ccb-right">
           <button
             v-if="!isRunning"
             type="button"
-            class="btn btn-primary"
+            class="btn btn-primary btn-run-large"
             @click="handleStartLoadTest"
           >
             <Play :size="16" class="fill-current" />
@@ -613,7 +617,7 @@ onUnmounted(() => {
           <button
             v-else
             type="button"
-            class="btn btn-danger"
+            class="btn btn-danger btn-run-large"
             @click="handleStopLoadTest"
           >
             <Square :size="15" class="fill-current" />
@@ -966,7 +970,7 @@ onUnmounted(() => {
                       <Sparkles :size="13" class="text-purple-600" />
                       <span class="text-xs font-semibold text-purple-900">Dynamic Response Extraction & JMeter Assertions</span>
                     </div>
-                    <div class="grid-3 mt-2">
+                    <div class="correlation-grid mt-2">
                       <div class="field-group">
                         <label class="label">Extract JSON Path</label>
                         <input
@@ -986,11 +990,12 @@ onUnmounted(() => {
                         />
                       </div>
                       <div class="field-group">
-                        <label class="label">Expected HTTP Status</label>
+                        <label class="label">Expected Status</label>
                         <input
                           v-model.number="sampler.expected_status"
                           type="number"
-                          class="form-input text-xs"
+                          class="form-input text-xs text-center font-bold"
+                          placeholder="200"
                         />
                       </div>
                     </div>
@@ -1139,12 +1144,49 @@ onUnmounted(() => {
                 </table>
               </div>
 
-              <div v-else class="empty-state-card">
-                <Activity :size="40" class="text-slate-300" />
-                <h4 class="empty-title">No Load Execution Telemetry Yet</h4>
-                <p class="empty-desc">
-                  Click <strong>"Run Load Test"</strong> to spawn virtual user threads, execute REST requests, and view the live JMeter Aggregate Report.
-                </p>
+              <div v-else class="preflight-card">
+                <div class="preflight-top">
+                  <div class="preflight-icon-box">
+                    <Activity :size="24" class="text-blue-600" />
+                  </div>
+                  <div>
+                    <h4 class="preflight-title">Pre-Flight Execution Readiness</h4>
+                    <p class="preflight-desc">Test plan configured and ready to execute against <strong>pp.localhost:8004</strong></p>
+                  </div>
+                </div>
+
+                <div class="preflight-specs-row">
+                  <div class="preflight-spec-pill">
+                    <span class="psp-lbl">Virtual Users</span>
+                    <span class="psp-val">{{ testPlan.thread_group.virtual_users }} Threads</span>
+                  </div>
+                  <div class="preflight-spec-pill">
+                    <span class="psp-lbl">Ramp & Duration</span>
+                    <span class="psp-val">{{ testPlan.thread_group.ramp_up_sec }}s / {{ testPlan.thread_group.duration_sec }}s</span>
+                  </div>
+                  <div class="preflight-spec-pill">
+                    <span class="psp-lbl">Chained Samplers</span>
+                    <span class="psp-val">{{ testPlan.samplers.length }} Endpoints</span>
+                  </div>
+                </div>
+
+                <div class="preflight-steps-list">
+                  <div class="preflight-steps-title">Chained Request Sequence:</div>
+                  <div class="preflight-steps-scroll">
+                    <div v-for="(s, sIdx) in testPlan.samplers" :key="sIdx" class="preflight-step-item">
+                      <span class="psi-idx">{{ sIdx + 1 }}</span>
+                      <span class="method-chip-mini" :class="s.method.toLowerCase()">{{ s.method }}</span>
+                      <span class="psi-name">{{ s.name }}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="preflight-cta-box">
+                  <button type="button" class="btn btn-primary btn-launch-preflight" @click="handleStartLoadTest">
+                    <Play :size="16" class="fill-current" />
+                    <span>Launch Load Test Now</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1760,6 +1802,9 @@ onUnmounted(() => {
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  position: sticky;
+  top: 0;
+  z-index: 40;
 }
 .nav-tabs-group {
   display: flex;
@@ -1852,54 +1897,71 @@ onUnmounted(() => {
   border: 1px solid #fecaca;
 }
 
-/* --- Cockpit Header Banner --- */
-.cockpit-header {
+/* --- Sticky Cockpit Command Bar --- */
+.cockpit-command-bar {
+  position: sticky;
+  top: 0;
+  z-index: 35;
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   background: #ffffff;
-  padding: 18px 20px;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  padding: 12px 18px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
 }
-.header-intro {
-  max-width: 720px;
-}
-.title-with-pill {
+.ccb-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-.title-text {
-  font-size: 1.15rem;
+.ccb-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ccb-title {
+  font-size: 0.95rem;
   font-weight: 700;
   color: #0f172a;
   margin: 0;
 }
-.profile-pill, .badge-vabt, .badge-discovery, .ai-studio-badge {
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 12px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #bfdbfe;
-}
-.ai-studio-badge {
-  background: #f5f3ff;
-  color: #6d28d9;
-  border-color: #ddd6fe;
-}
-.intro-desc {
-  font-size: 0.8125rem;
-  color: #64748b;
-  margin: 6px 0 0 0;
-  line-height: 1.45;
-}
-.header-controls {
+.ccb-stats-chips {
   display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ccb-chip {
+  font-size: 0.725rem;
+  padding: 2px 7px;
+  background: #f1f5f9;
+  color: #334155;
+  border-radius: 4px;
+  border: 1px solid #e2e8f0;
+}
+.ccb-chip.ccb-target {
+  font-family: 'JetBrains Mono', monospace;
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #a7f3d0;
+}
+.ccb-right {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+.btn-run-large {
+  padding: 9px 18px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.35);
+}
+.btn-run-large:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.45);
 }
 
 /* --- Buttons --- */
@@ -2188,8 +2250,8 @@ onUnmounted(() => {
 /* --- Workspace Layout --- */
 .workspace-layout {
   display: grid;
-  grid-template-columns: 460px 1fr;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+  gap: 18px;
   align-items: start;
 }
 .builder-column, .results-column {
@@ -2375,6 +2437,11 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
 }
+.correlation-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 110px;
+  gap: 10px;
+}
 
 /* --- Results Card & Header Tabs --- */
 .results-card {
@@ -2526,6 +2593,125 @@ onUnmounted(() => {
   max-width: 440px;
   margin: 0;
   line-height: 1.45;
+}
+
+/* --- Pre-Flight Execution Preview Card --- */
+.preflight-card {
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+}
+.preflight-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.preflight-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.preflight-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+.preflight-desc {
+  font-size: 0.775rem;
+  color: #64748b;
+  margin: 2px 0 0 0;
+}
+.preflight-specs-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  background: #f1f5f9;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+}
+.preflight-spec-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.psp-lbl {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+}
+.psp-val {
+  font-size: 0.825rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.preflight-steps-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.preflight-steps-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #475569;
+}
+.preflight-steps-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.preflight-step-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+.psi-idx {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #64748b;
+  width: 16px;
+}
+.method-chip-mini {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 3px;
+  text-transform: uppercase;
+}
+.method-chip-mini.get { background: #eff6ff; color: #1d4ed8; }
+.method-chip-mini.post { background: #ecfdf5; color: #047857; }
+.method-chip-mini.put { background: #fef3c7; color: #b45309; }
+.method-chip-mini.delete { background: #fee2e2; color: #b91c1c; }
+.psi-name {
+  font-size: 0.775rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+.preflight-cta-box {
+  display: flex;
+  justify-content: flex-end;
+}
+.btn-launch-preflight {
+  width: 100%;
+  height: 42px;
+  justify-content: center;
+  font-size: 0.875rem;
 }
 
 /* --- Results Tree Split Pane --- */
