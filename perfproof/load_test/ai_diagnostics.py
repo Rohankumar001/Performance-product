@@ -88,3 +88,4 @@ def analyze_run_performance(telemetry: Dict[str, Any]) -> Dict[str, Any]:
         "recommendations": recommendations,
         "safe_capacity_users": totals.get("samples", 10) if error_pct < 2.0 else int(totals.get("samples", 10) * 0.7),
     }
+

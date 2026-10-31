@@ -36,7 +36,9 @@ import {
   Sliders,
   Send,
   HelpCircle,
-  ExternalLink
+  ExternalLink,
+  Copy,
+  Settings
 } from 'lucide-vue-next'
 
 // Top Level Active Module: 'load_test' | 'ai_scenario' | 'vabt' | 'discovery'
@@ -100,36 +102,58 @@ const selectedSample = ref(null)
 const selectedTab = ref('aggregate') // 'aggregate' | 'tree' | 'ai_diagnostics'
 
 // --- AI & LLM Scenario Generation State ---
-const aiPrompt = ref('Simulate 50 virtual users creating Sales Orders with 2s think time and 5s ramp-up')
+const aiPrompt = ref('Create a Purchase Order with supplier Acme and 5 items')
 const isGeneratingAI = ref(false)
 const aiPlanResult = ref(null)
 const aiDiagnostics = ref(null)
 const isLoadingDiagnostics = ref(false)
 
+const showAISettingsModal = ref(false)
+const aiSettings = ref({
+  ai_provider: 'Built-in',
+  ai_model: 'claude-3-7-sonnet',
+  ai_base_url: '',
+  ai_api_key: '',
+})
+const isSavingAISettings = ref(false)
+const copiedPayload = ref(false)
+
 const quickPrompts = [
   {
-    title: '50 Users Sales Order Flow',
-    desc: 'O2C flow: verify customer, create order, assert response ID',
+    title: '20 Users Purchase Order (5 Items)',
+    desc: 'Introspects Purchase Order schema, links to real Supplier & Item, populates items child table',
+    prompt: 'Create a Purchase Order with supplier Acme and 5 items',
+    badge: 'Buying',
+  },
+  {
+    title: '50 Users Sales Order Concurrency',
+    desc: 'O2C order generation with customer, items, and verification',
     prompt: 'Simulate 50 virtual users creating Sales Orders with 2s think time and 5s ramp-up',
-    badge: 'Popular',
+    badge: 'Selling',
   },
   {
-    title: '30 Users Quotation Spike',
-    desc: 'Spike test on CRM quotation creation with 2 items',
-    prompt: 'Spike test 30 virtual users creating Quotations with 1s think time',
-    badge: 'Spike',
+    title: '20 Users Sales Invoice with Taxes',
+    desc: 'Introspects Sales Invoice mandatory accounting fields and child items',
+    prompt: 'Submit Sales Invoice with customer Test Customer and 2 items',
+    badge: 'Accounts',
   },
   {
-    title: '25 Users Item Catalog Read Benchmark',
-    desc: 'High-throughput read queries across Items and Customers',
-    prompt: 'Query Item catalog and Customer registry with 25 concurrent users',
+    title: '40 Users Lead Generation Burst',
+    desc: 'Rapid CRM Lead insertion with auto-generated contact names',
+    prompt: 'Simulate 40 users creating Leads with 2s think time',
+    badge: 'CRM',
+  },
+  {
+    title: '25 Users Task Lifecycle Concurrency',
+    desc: 'Project task creation with subject, priority, and company defaults',
+    prompt: 'Generate 25 users creating Tasks with 1s think time',
+    badge: 'Projects',
+  },
+  {
+    title: '30 Users Item Catalog Read Benchmark',
+    desc: 'High-throughput paginated REST queries on Item catalog',
+    prompt: 'Query Item catalog with 30 users',
     badge: 'Read-Heavy',
-  },
-  {
-    title: '15 Users High-Frequency Auth Ping',
-    desc: 'Lightweight latency baseline across user sessions',
-    prompt: 'Simulate 15 steady concurrent users checking auth session ping',
-    badge: 'Baseline',
   },
 ]
 
@@ -375,6 +399,44 @@ function applyAIPlanToRunner(autoExecute = false) {
       handleStartLoadTest()
     }, 400)
   }
+}
+
+async function openAISettings() {
+  showAISettingsModal.value = true
+  try {
+    const res = await api.getSettings()
+    if (res && res.settings) {
+      aiSettings.value = {
+        ai_provider: res.settings.ai_provider || 'Built-in',
+        ai_model: res.settings.ai_model || 'claude-3-7-sonnet',
+        ai_base_url: res.settings.ai_base_url || '',
+        ai_api_key: res.settings.ai_api_key || '',
+      }
+    }
+  } catch (e) {
+    console.warn('Failed to load settings', e)
+  }
+}
+
+async function saveAISettings() {
+  isSavingAISettings.value = true
+  try {
+    await api.saveSettings(aiSettings.value)
+    statusMessage.value = 'AI Provider Settings saved successfully!'
+    showAISettingsModal.value = false
+    setTimeout(() => { statusMessage.value = '' }, 3500)
+  } catch (e) {
+    errorMessage.value = e.message || 'Failed to save AI settings.'
+  } finally {
+    isSavingAISettings.value = false
+  }
+}
+
+function copyPayloadJson() {
+  if (!aiPlanResult.value || !aiPlanResult.value.generated_payload) return
+  navigator.clipboard.writeText(JSON.stringify(aiPlanResult.value.generated_payload, null, 2))
+  copiedPayload.value = true
+  setTimeout(() => { copiedPayload.value = false }, 2000)
 }
 
 // --- AI Diagnostics Actions ---
@@ -1228,8 +1290,19 @@ onUnmounted(() => {
             <span class="ai-studio-badge">Natural Language to JMeter Plan</span>
           </div>
           <p class="intro-desc">
-            Describe your test objective in plain English. PerfProof AI analyzes DocTypes, fields, dependencies, and automatically generates Thread Groups, REST API samplers, payload JSONs, dynamic variable correlation, and SLA assertions.
+            Describe your test objective in plain English. PerfProof AI automatically understands your intent, introspects the real DocType schema from your connected ERPNext instance, discovers mandatory fields and child tables, resolves real foreign keys, and synthesizes accurate REST API payloads and assertions.
           </p>
+        </div>
+
+        <div class="header-controls">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            @click="openAISettings"
+          >
+            <Settings :size="14" />
+            <span>AI Provider Config</span>
+          </button>
         </div>
       </div>
 
@@ -1250,7 +1323,7 @@ onUnmounted(() => {
                   v-model="aiPrompt"
                   rows="4"
                   class="form-input font-medium"
-                  placeholder="e.g. Simulate 50 virtual users creating Sales Orders with 2s think time and 5s ramp-up"
+                  placeholder="e.g. Create a Purchase Order with supplier Acme and 5 items"
                 ></textarea>
               </div>
 
@@ -1281,7 +1354,7 @@ onUnmounted(() => {
               >
                 <Sparkles v-if="!isGeneratingAI" :size="16" />
                 <RefreshCw v-else :size="16" class="spin" />
-                <span>{{ isGeneratingAI ? 'Synthesizing JMeter Test Plan...' : 'Synthesize Test Plan with AI' }}</span>
+                <span>{{ isGeneratingAI ? 'Introspecting Schema & Generating Plan...' : 'Synthesize Test Plan with AI' }}</span>
               </button>
             </div>
           </div>
@@ -1332,6 +1405,54 @@ onUnmounted(() => {
                 </div>
               </div>
 
+              <!-- Introspected DocType & API Metadata Deck -->
+              <div class="introspection-deck mt-3">
+                <div class="introspect-header">
+                  <div class="introspect-title-wrap">
+                    <span class="introspect-tag">Target DocType:</span>
+                    <span class="introspect-doctype-pill">{{ aiPlanResult.introspected_doctype || 'DocType' }}</span>
+                    <span class="introspect-endpoint-pill">{{ aiPlanResult.introspected_endpoint }}</span>
+                  </div>
+                  <span class="introspect-engine-pill">{{ aiPlanResult.engine_used }}</span>
+                </div>
+
+                <!-- Discovered Mandatory Fields -->
+                <div v-if="aiPlanResult.introspected_mandatory_fields && aiPlanResult.introspected_mandatory_fields.length" class="mandatory-fields-row mt-2">
+                  <span class="mand-lbl">Discovered Mandatory Fields:</span>
+                  <div class="mand-tags-list">
+                    <span v-for="mf in aiPlanResult.introspected_mandatory_fields" :key="mf" class="mand-field-tag">
+                      {{ mf }}
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Child Tables Discovered -->
+                <div v-if="aiPlanResult.introspected_child_tables && aiPlanResult.introspected_child_tables.length" class="child-tables-row mt-2">
+                  <span class="mand-lbl">Child Table Schemas:</span>
+                  <div class="child-tables-list">
+                    <span v-for="ct in aiPlanResult.introspected_child_tables" :key="ct.fieldname" class="child-table-tag">
+                      <strong>{{ ct.fieldname }}</strong> &rarr; {{ ct.doctype }} ({{ ct.mandatory_fields.length }} required fields)
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Live Synthesized Payload Box -->
+                <div v-if="aiPlanResult.generated_payload && Object.keys(aiPlanResult.generated_payload).length" class="payload-preview-section mt-3">
+                  <div class="payload-header">
+                    <div class="payload-lbl-row">
+                      <Code2 :size="13" class="text-purple-600" />
+                      <span class="payload-lbl">Synthesized Valid JSON Request Payload</span>
+                    </div>
+                    <button type="button" class="btn-copy-payload" @click="copyPayloadJson">
+                      <Check v-if="copiedPayload" :size="12" class="text-emerald-500" />
+                      <Copy v-else :size="12" />
+                      <span>{{ copiedPayload ? 'Copied to Clipboard!' : 'Copy Payload JSON' }}</span>
+                    </button>
+                  </div>
+                  <pre class="payload-code-block">{{ JSON.stringify(aiPlanResult.generated_payload, null, 2) }}</pre>
+                </div>
+              </div>
+
               <!-- Generated Sampler Sequence -->
               <div class="synth-samplers-list mt-3">
                 <div class="label mb-2">Synthesized HTTP Samplers Sequence ({{ aiPlanResult.samplers.length }}):</div>
@@ -1359,7 +1480,7 @@ onUnmounted(() => {
             <Bot :size="48" class="text-purple-300 mb-2" />
             <h4 class="empty-title">AI Synthesizer Idle</h4>
             <p class="empty-desc">
-              Select an example prompt on the left or type your custom ERPNext load testing objective to generate an end-to-end JMeter plan.
+              Select an example prompt on the left or type your custom ERPNext load testing objective to generate an end-to-end JMeter plan with live schema introspection and valid payloads.
             </p>
           </div>
         </div>
@@ -1548,6 +1669,74 @@ onUnmounted(() => {
       <div v-else class="card empty-state-card">
         <Compass :size="40" class="text-slate-300" />
         <h4 class="empty-title">No matching DocTypes found</h4>
+      </div>
+    </div>
+
+    <!-- AI Provider Settings Modal -->
+    <div v-if="showAISettingsModal" class="modal-backdrop" @click="showAISettingsModal = false">
+      <div class="modal-card" @click.stop>
+        <div class="modal-header">
+          <div class="modal-title">
+            <Sparkles :size="16" class="text-purple-600" />
+            <span>AI & LLM Provider Configuration</span>
+          </div>
+          <button type="button" class="btn-close-modal" @click="showAISettingsModal = false">×</button>
+        </div>
+
+        <div class="modal-body">
+          <p class="modal-desc">
+            PerfProof AI works natively out-of-the-box using live Frappe Schema Introspection (0 API cost, instant latency). You can also configure external LLM providers (Anthropic Claude, OpenAI / GPT-4o, or local Ollama) for custom natural language reasoning.
+          </p>
+
+          <div class="field-group mt-3">
+            <label class="label">AI Engine / Provider</label>
+            <select v-model="aiSettings.ai_provider" class="form-input">
+              <option value="Built-in">Built-in Schema Introspection Engine (Recommended · No Key Needed)</option>
+              <option value="Anthropic">Anthropic (Claude 3.5 / 3.7)</option>
+              <option value="OpenAI-compatible">OpenAI-compatible / Ollama / LocalAI</option>
+            </select>
+          </div>
+
+          <div v-if="aiSettings.ai_provider !== 'Built-in'" class="field-group mt-3">
+            <label class="label">Model Identifier</label>
+            <input
+              v-model="aiSettings.ai_model"
+              type="text"
+              placeholder="e.g. claude-3-5-sonnet-20241022 or gpt-4o"
+              class="form-input"
+            />
+          </div>
+
+          <div v-if="aiSettings.ai_provider === 'OpenAI-compatible'" class="field-group mt-3">
+            <label class="label">Custom API Base URL (Optional, for Ollama/vLLM)</label>
+            <input
+              v-model="aiSettings.ai_base_url"
+              type="text"
+              placeholder="e.g. http://localhost:11434/v1"
+              class="form-input"
+            />
+          </div>
+
+          <div v-if="aiSettings.ai_provider !== 'Built-in'" class="field-group mt-3">
+            <label class="label">API Key</label>
+            <input
+              v-model="aiSettings.ai_api_key"
+              type="password"
+              placeholder="sk-ant-... or sk-..."
+              class="form-input font-mono"
+            />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" @click="showAISettingsModal = false">
+            Cancel
+          </button>
+          <button type="button" class="btn btn-primary" :disabled="isSavingAISettings" @click="saveAISettings">
+            <Save :size="14" />
+            <span>{{ isSavingAISettings ? 'Saving...' : 'Save Configuration' }}</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -2924,6 +3113,215 @@ onUnmounted(() => {
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+/* --- Introspection & Synthesized Payload Preview --- */
+.introspection-deck {
+  background: #fbfbfe;
+  border: 1px solid #ddd6fe;
+  border-radius: 8px;
+  padding: 12px;
+}
+.introspect-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.introspect-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.introspect-tag {
+  font-size: 0.725rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+}
+.introspect-doctype-pill {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #7c3aed;
+  color: #ffffff;
+}
+.introspect-endpoint-pill {
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-family: monospace;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+.introspect-engine-pill {
+  font-size: 0.675rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.mandatory-fields-row, .child-tables-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mand-lbl {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #475569;
+}
+.mand-tags-list, .child-tables-list {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.mand-field-tag {
+  font-size: 0.675rem;
+  font-family: monospace;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.child-table-tag {
+  font-size: 0.675rem;
+  background: #f5f3ff;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.payload-preview-section {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.payload-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+.payload-lbl-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.payload-lbl {
+  font-size: 0.725rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.btn-copy-payload {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-copy-payload:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.payload-code-block {
+  margin: 0;
+  padding: 12px;
+  background: #0f172a;
+  color: #a7f3d0;
+  font-size: 0.75rem;
+  font-family: monospace;
+  max-height: 240px;
+  overflow-y: auto;
+  line-height: 1.45;
+}
+
+/* --- Modal Styles --- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+}
+.modal-card {
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
+  width: 100%;
+  max-width: 520px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.modal-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.btn-close-modal {
+  background: transparent;
+  border: none;
+  font-size: 1.25rem;
+  color: #94a3b8;
+  cursor: pointer;
+  line-height: 1;
+}
+.btn-close-modal:hover {
+  color: #0f172a;
+}
+.modal-body {
+  padding: 18px;
+}
+.modal-desc {
+  font-size: 0.775rem;
+  color: #64748b;
+  margin: 0;
+  line-height: 1.45;
+}
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  background: #f8fafc;
+  border-top: 1px solid #f1f5f9;
 }
 
 /* Responsiveness */

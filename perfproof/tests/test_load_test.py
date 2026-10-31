@@ -178,6 +178,38 @@ class TestJMeterLoadTest(unittest.TestCase):
         has_post = any(s["method"] == "POST" and "sales_order_id" in s.get("variable_name", "") for s in plan["samplers"])
         self.assertTrue(has_post)
 
+    def test_ai_plan_generator_dynamic_doctype_payload(self):
+        """Test AI understanding arbitrary prompt, fetching DocType API and valid payloads."""
+        import json
+        from perfproof.api.load_test import generate_ai_plan
+        
+        # Test Purchase Order with child items
+        po_plan = generate_ai_plan("Create a Purchase Order with supplier Acme and 4 items")
+        self.assertEqual(po_plan["introspected_doctype"], "Purchase Order")
+        self.assertEqual(po_plan["introspected_endpoint"], "/api/resource/Purchase Order")
+        self.assertIn("supplier", po_plan["introspected_mandatory_fields"])
+        self.assertIn("items", po_plan["introspected_mandatory_fields"])
+        self.assertEqual(po_plan["correlation_variable"], "purchase_order_id")
+        
+        # Verify synthesized payload has items child table
+        po_sampler = next(s for s in po_plan["samplers"] if s["method"] == "POST")
+        payload = json.loads(po_sampler["payload"])
+        self.assertIn("company", payload)
+        self.assertIn("supplier", payload)
+        self.assertIn("items", payload)
+        self.assertTrue(len(payload["items"]) >= 1)
+        self.assertEqual(payload["items"][0]["item_code"], "TEST-ITEM-01")
+        self.assertEqual(payload["items"][0]["qty"], 4.0)
+
+        # Test Lead creation
+        lead_plan = generate_ai_plan("Simulate 15 users creating Leads with 2s think time")
+        self.assertEqual(lead_plan["introspected_doctype"], "Lead")
+        self.assertEqual(lead_plan["introspected_endpoint"], "/api/resource/Lead")
+        lead_sampler = next(s for s in lead_plan["samplers"] if s["method"] == "POST")
+        lead_payload = json.loads(lead_sampler["payload"])
+        self.assertIn("lead_name", lead_payload)
+
+
     def test_ai_diagnostics(self):
         """Test AI diagnostic evaluation of JMeter aggregate telemetry."""
         from perfproof.load_test.ai_diagnostics import analyze_run_performance

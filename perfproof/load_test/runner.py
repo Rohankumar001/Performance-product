@@ -495,3 +495,9 @@ class LoadTestExecutionManager:
             frappe.db.commit()
         except Exception as e:
             frappe.logger("perfproof").error(f"Failed to record load test run in database: {e}")
+        finally:
+            try:
+                if threading.current_thread() is not threading.main_thread():
+                    frappe.destroy()
+            except Exception:
+                pass
