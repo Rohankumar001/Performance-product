@@ -11,7 +11,15 @@ def probe_connection(conn) -> dict:
     """Execute complete connectivity test and source code probe for a PerfProof Connection."""
     site_url = conn.site_url or ""
     api_key = conn.api_key or ""
-    api_secret = conn.get_password("api_secret") if hasattr(conn, "get_password") else conn.api_secret
+    api_secret = ""
+    if hasattr(conn, "get_password"):
+        try:
+            api_secret = conn.get_password("api_secret") or getattr(conn, "api_secret", "")
+        except Exception:
+            api_secret = getattr(conn, "api_secret", "")
+    else:
+        api_secret = getattr(conn, "api_secret", "")
+
     mode = conn.mode or "Local"
     env = conn.environment_type or "Local"
 
@@ -111,7 +119,14 @@ def probe_connection(conn) -> dict:
     elif mode == "Remote + Git":
         git_url = getattr(conn, "git_repo_url", None)
         git_branch = getattr(conn, "git_branch", "main")
-        git_token = conn.get_password("git_token") if hasattr(conn, "get_password") else getattr(conn, "git_token", None)
+        git_token = ""
+        if hasattr(conn, "get_password"):
+            try:
+                git_token = conn.get_password("git_token") or getattr(conn, "git_token", "")
+            except Exception:
+                git_token = getattr(conn, "git_token", "")
+        else:
+            git_token = getattr(conn, "git_token", "")
         if git_url:
             git_res = sync_git_repository(
                 connection_name=conn.name or "temp",

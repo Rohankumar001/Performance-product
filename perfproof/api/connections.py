@@ -6,20 +6,32 @@ from perfproof.connect.probe import probe_connection
 
 @frappe.whitelist()
 def ensure_local_admin_keys():
-    """Ensure Administrator on the local bench has an API key and secret for testing."""
+    """Ensure Administrator on the local bench has an API key and secret for testing.
+    Reuses existing credentials if already generated to prevent breaking stored connections.
+    """
     user = frappe.get_doc("User", "Administrator")
-    api_secret = frappe.generate_hash(length=15)
+    existing_secret = None
+    if user.api_key:
+        try:
+            existing_secret = user.get_password("api_secret")
+        except Exception:
+            existing_secret = None
+
+    if user.api_key and existing_secret:
+        return {"api_key": user.api_key, "api_secret": existing_secret}
+
     if not user.api_key:
         user.api_key = frappe.generate_hash(length=15)
-    user.api_secret = api_secret
+    new_secret = frappe.generate_hash(length=15)
+    user.api_secret = new_secret
     user.save(ignore_permissions=True)
     frappe.db.commit()
-    return {"api_key": user.api_key, "api_secret": api_secret}
+    return {"api_key": user.api_key, "api_secret": new_secret}
 
 
 @frappe.whitelist()
 def list_connections():
-    """List all configured PerfProof connections."""
+    """List all configured PerfProof connections with complete metadata."""
     conns = frappe.get_all(
         "PerfProof Connection",
         fields=[
@@ -30,13 +42,29 @@ def list_connections():
             "confirmed_test_site",
             "site_url",
             "site_name",
+            "api_key",
+            "verify_ssl",
+            "local_bench_path",
+            "git_repo_url",
+            "git_branch",
+            "source_path",
             "connection_status",
             "detected_frappe_version",
+            "detected_apps",
+            "available_capabilities",
             "last_tested_on",
             "last_error",
+            "creation",
+            "modified",
         ],
         order_by="creation desc",
     )
+    for c in conns:
+        c["has_secret"] = bool(frappe.db.get_value(
+            "__Auth",
+            {"doctype": "PerfProof Connection", "name": c["name"], "fieldname": "api_secret"},
+            "password"
+        ))
     return conns
 
 
@@ -48,15 +76,26 @@ def get_connection(name: str):
 
     doc = frappe.get_doc("PerfProof Connection", name)
     doc_dict = doc.as_dict()
-    # Mask secrets
-    doc_dict["api_secret"] = "••••••••" if doc.api_secret else ""
-    doc_dict["git_token"] = "••••••••" if doc.git_token else ""
+    has_secret = bool(frappe.db.get_value(
+        "__Auth",
+        {"doctype": "PerfProof Connection", "name": doc.name, "fieldname": "api_secret"},
+        "password"
+    ))
+    has_git_token = bool(frappe.db.get_value(
+        "__Auth",
+        {"doctype": "PerfProof Connection", "name": doc.name, "fieldname": "git_token"},
+        "password"
+    ))
+    doc_dict["has_secret"] = has_secret
+    doc_dict["has_git_token"] = has_git_token
+    doc_dict["api_secret"] = "••••••••" if has_secret else ""
+    doc_dict["git_token"] = "••••••••" if has_git_token else ""
     return doc_dict
 
 
 @frappe.whitelist()
 def save_connection(data: str | dict):
-    """Create or update a PerfProof Connection."""
+    """Create or update a PerfProof Connection and persist verification status."""
     if isinstance(data, str):
         data = json.loads(data)
 
@@ -65,36 +104,59 @@ def save_connection(data: str | dict):
         doc = frappe.get_doc("PerfProof Connection", name)
         valid_fields = {df.fieldname for df in doc.meta.fields}
         for k, v in data.items():
-            if k in ("api_secret", "git_token") and v == "••••••••":
-                continue  # Keep existing secret
-            if k in valid_fields:
+            if k in ("api_secret", "git_token"):
+                # Only update secret if user provided a new unmasked secret string
+                if v and "•" not in str(v) and "*" not in str(v):
+                    setattr(doc, k, v)
+            elif k in valid_fields:
                 setattr(doc, k, v)
         doc.save(ignore_permissions=True)
     else:
+        clean_data = {}
+        for k, v in data.items():
+            if k in ("api_secret", "git_token") and ("•" in str(v) or "*" in str(v)):
+                continue
+            clean_data[k] = v
         doc = frappe.get_doc({
             "doctype": "PerfProof Connection",
-            **data
+            **clean_data
         })
         doc.insert(ignore_permissions=True)
 
+    # Immediately verify and store live status
+    probe_result = doc.test_connection()
     frappe.db.commit()
-    return {"name": doc.name, "status": "Saved"}
+    return {"name": doc.name, "status": "Saved", "probe": probe_result, "doc": doc.as_dict()}
 
 
 @frappe.whitelist()
 def test_connection_live(data: str | dict | None = None, name: str | None = None):
-    """Test connection live from wizard form data or saved connection name."""
-    if name and frappe.db.exists("PerfProof Connection", name):
-        doc = frappe.get_doc("PerfProof Connection", name)
-        return doc.test_connection()
-
+    """Test connection live from wizard form data or saved connection name.
+    If the connection is already saved in the database, uses the stored credentials.
+    """
     if isinstance(data, str):
         data = json.loads(data)
+
+    conn_name = name or (data.get("name") if isinstance(data, dict) else None) or (data.get("connection_name") if isinstance(data, dict) else None)
+
+    # Saved connection scenario: use stored doc and update any tested fields
+    if conn_name and frappe.db.exists("PerfProof Connection", conn_name):
+        doc = frappe.get_doc("PerfProof Connection", conn_name)
+        if isinstance(data, dict):
+            valid_fields = {df.fieldname for df in doc.meta.fields}
+            for k, v in data.items():
+                if k in ("api_secret", "git_token"):
+                    # Only override stored secret if user explicitly entered a new non-masked password
+                    if v and "•" not in str(v) and "*" not in str(v):
+                        setattr(doc, k, v)
+                elif k in valid_fields:
+                    setattr(doc, k, v)
+        return doc.test_connection()
 
     if not data:
         frappe.throw(_("No connection data provided for test."))
 
-    # Create an in-memory document to probe
+    # Unsaved connection: probe in-memory
     mock_doc = frappe.new_doc("PerfProof Connection")
     valid_fields = {df.fieldname for df in mock_doc.meta.fields} | {"name", "doctype"}
     for k, v in data.items():

@@ -60,3 +60,51 @@ class TestPerfProofConnection(unittest.TestCase):
         self.assertEqual(res.get("status"), "Failed")
         self.assertIn("Authentication failed", res.get("error", ""))
 
+    def test_saved_connection_persistence_and_masked_secret(self):
+        """Test that saved connection persists in DB and test_connection_live works with masked dots."""
+        from perfproof.api.connections import delete_connection
+
+        admin_doc = frappe.get_doc("User", "Administrator")
+        api_key = admin_doc.api_key
+        api_secret = admin_doc.get_password("api_secret")
+        test_conn_name = "Persistent Test Unit Connection"
+
+        # 1. Clean up if exists
+        if frappe.db.exists("PerfProof Connection", test_conn_name):
+            delete_connection(test_conn_name)
+
+        # 2. Save new connection
+        save_res = save_connection({
+            "connection_name": test_conn_name,
+            "mode": "Local",
+            "environment_type": "Local",
+            "site_url": "http://pp.localhost:8004",
+            "api_key": api_key,
+            "api_secret": api_secret,
+            "confirmed_test_site": 1,
+            "local_bench_path": frappe.utils.get_bench_path(),
+        })
+        self.assertEqual(save_res.get("status"), "Saved")
+
+        # 3. Verify it persists in database
+        self.assertTrue(frappe.db.exists("PerfProof Connection", test_conn_name))
+
+        # 4. Test connection using masked dots (as sent from frontend)
+        masked_res = test_connection_live(data={
+            "connection_name": test_conn_name,
+            "site_url": "http://pp.localhost:8004",
+            "api_key": api_key,
+            "api_secret": "••••••••",
+        })
+        self.assertEqual(masked_res.get("status"), "Connected")
+        self.assertIn("frappe", masked_res.get("apps", []))
+
+        # 5. It must remain stored in database until removed manually
+        self.assertTrue(frappe.db.exists("PerfProof Connection", test_conn_name))
+
+        # 6. Delete manually
+        del_res = delete_connection(test_conn_name)
+        self.assertEqual(del_res.get("status"), "Deleted")
+        self.assertFalse(frappe.db.exists("PerfProof Connection", test_conn_name))
+
+

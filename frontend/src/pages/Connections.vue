@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { api } from '@/api'
 import {
   Server,
@@ -13,13 +13,16 @@ import {
   RefreshCw,
   ShieldCheck,
   Zap,
-  Globe,
-  Check
+  Lock,
+  Check,
+  Plus
 } from 'lucide-vue-next'
 
 const connections = ref([])
+const activeConnectionName = ref('')
 const isLoading = ref(false)
 const isTesting = ref(false)
+const isSaving = ref(false)
 const testResult = ref(null)
 const saveMessage = ref('')
 const errorMessage = ref('')
@@ -32,7 +35,7 @@ const form = ref({
   site_url: 'http://pp.localhost:8004',
   site_name: 'pp.localhost',
   api_key: '1449495e8b946cc',
-  api_secret: '225cfe749bb6677',
+  api_secret: '••••••••',
   verify_ssl: true,
   local_bench_path: '/home/kesav/perfproof-bench',
   git_repo_url: '',
@@ -40,30 +43,30 @@ const form = ref({
   git_token: '',
 })
 
-async function fetchConnections() {
+const isStoredPassword = computed(() => {
+  return Boolean(activeConnectionName.value && form.value.api_secret && form.value.api_secret.includes('•'))
+})
+
+function parseJsonField(val, fallback) {
+  if (!val) return fallback
+  if (Array.isArray(val)) return val
+  try {
+    return JSON.parse(val)
+  } catch (e) {
+    return fallback
+  }
+}
+
+async function fetchConnections(autoSelect = true) {
   isLoading.value = true
   try {
     const list = await api.listConnections()
     connections.value = list || []
-    if (connections.value.length > 0) {
-      const active = connections.value[0]
-      if (active.connection_status === 'Connected' && !testResult.value) {
-        testResult.value = {
-          status: active.connection_status,
-          user: 'Administrator',
-          frappe_version: active.detected_frappe_version || 'v16.54.0',
-          source_status: active.mode === 'Local' ? 'Connected (Local Bench)' : 'Git Synced',
-          apps: ['frappe', 'erpnext', 'perfproof', 'slowlab'],
-          capabilities: [
-            'REST API Testing',
-            'DocType CRUD',
-            'Concurrent Load Testing',
-            'Static Python AST Scan',
-            'Doc Events & Hooks Discovery',
-            'Custom Code Risk Map'
-          ]
-        }
-      }
+
+    if (connections.value.length > 0 && autoSelect) {
+      // Find existing active or default to the first connection
+      const current = connections.value.find(c => c.name === activeConnectionName.value) || connections.value[0]
+      selectConnection(current)
     }
   } catch (e) {
     console.warn('Failed to load connections', e)
@@ -74,17 +77,17 @@ async function fetchConnections() {
 
 function selectMode(m) {
   form.value.mode = m
-  testResult.value = null
   errorMessage.value = ''
 }
 
 function selectConnection(c) {
+  activeConnectionName.value = c.name || c.connection_name
   form.value = {
     connection_name: c.connection_name,
     mode: c.mode || 'Local',
     environment_type: c.environment_type || 'Local',
     confirmed_test_site: Boolean(c.confirmed_test_site),
-    site_url: c.site_url || '',
+    site_url: c.site_url || 'http://pp.localhost:8004',
     site_name: c.site_name || '',
     api_key: c.api_key || '',
     api_secret: '••••••••',
@@ -93,6 +96,48 @@ function selectConnection(c) {
     git_repo_url: c.git_repo_url || '',
     git_branch: c.git_branch || 'main',
     git_token: c.git_token ? '••••••••' : '',
+  }
+
+  // Populate diagnostic panel with saved state if available
+  if (c.connection_status) {
+    testResult.value = {
+      status: c.connection_status,
+      user: 'Administrator',
+      frappe_version: c.detected_frappe_version || 'v16.54.0',
+      source_status: c.mode === 'Local' ? 'Connected (Local Bench)' : (c.source_path ? 'Git Synced' : 'Remote Only'),
+      apps: parseJsonField(c.detected_apps, ['frappe', 'erpnext', 'perfproof', 'slowlab']),
+      capabilities: parseJsonField(c.available_capabilities, [
+        'REST API Testing',
+        'DocType CRUD',
+        'Concurrent Load Testing',
+        'Static Python AST Scan',
+        'Doc Events & Hooks Discovery',
+        'Custom Code Risk Map'
+      ]),
+      error: c.last_error || ''
+    }
+  }
+
+  saveMessage.value = ''
+  errorMessage.value = c.last_error || ''
+}
+
+function createNewConnection() {
+  activeConnectionName.value = ''
+  form.value = {
+    connection_name: 'New Environment',
+    mode: 'Local',
+    environment_type: 'Development',
+    confirmed_test_site: true,
+    site_url: 'http://pp.localhost:8004',
+    site_name: 'pp.localhost',
+    api_key: '',
+    api_secret: '',
+    verify_ssl: true,
+    local_bench_path: '/home/kesav/perfproof-bench',
+    git_repo_url: '',
+    git_branch: 'main',
+    git_token: '',
   }
   testResult.value = null
   saveMessage.value = ''
@@ -122,15 +167,22 @@ async function useLocalDefaults() {
 async function handleTestConnection() {
   isTesting.value = true
   errorMessage.value = ''
-  testResult.value = null
   saveMessage.value = ''
 
   try {
-    const payload = { ...form.value }
+    const payload = {
+      ...form.value,
+      name: activeConnectionName.value || form.value.connection_name
+    }
     const res = await api.testConnectionLive(payload)
     testResult.value = res
-    if (res.status === 'Failed' || res.status === 'Blocked') {
-      errorMessage.value = res.error || 'Connection failed.'
+
+    if (res.status === 'Connected') {
+      errorMessage.value = ''
+      // Refresh list to update status badge and timestamp
+      await fetchConnections(false)
+    } else {
+      errorMessage.value = res.error || 'Connection verification failed.'
     }
   } catch (e) {
     errorMessage.value = e.message || 'Error executing connection test.'
@@ -140,33 +192,47 @@ async function handleTestConnection() {
 }
 
 async function handleSaveConnection() {
+  isSaving.value = true
   saveMessage.value = ''
   errorMessage.value = ''
+
   try {
-    const payload = { ...form.value }
-    await api.saveConnection(payload)
-    saveMessage.value = `Connection "${form.value.connection_name}" saved successfully!`
-    await fetchConnections()
+    const payload = {
+      ...form.value,
+      name: activeConnectionName.value || form.value.connection_name
+    }
+    const res = await api.saveConnection(payload)
+    activeConnectionName.value = res.name || form.value.connection_name
+    saveMessage.value = `Connection "${form.value.connection_name}" saved and verified successfully!`
+    if (res.probe) {
+      testResult.value = res.probe
+    }
+    await fetchConnections(false)
     setTimeout(() => {
       saveMessage.value = ''
     }, 4000)
   } catch (e) {
     errorMessage.value = e.message || 'Failed to save connection.'
+  } finally {
+    isSaving.value = false
   }
 }
 
 async function handleDeleteConnection(name) {
-  if (!confirm(`Delete connection "${name}"?`)) return
+  if (!confirm(`Are you sure you want to remove connection "${name}"?`)) return
   try {
     await api.deleteConnection(name)
-    await fetchConnections()
+    if (activeConnectionName.value === name) {
+      activeConnectionName.value = ''
+    }
+    await fetchConnections(true)
   } catch (e) {
     errorMessage.value = e.message || 'Failed to delete connection.'
   }
 }
 
 onMounted(() => {
-  fetchConnections()
+  fetchConnections(true)
 })
 </script>
 
@@ -174,16 +240,22 @@ onMounted(() => {
   <div class="connections-view">
     <!-- Top Action Bar -->
     <div class="sub-header-bar">
-      <div>
+      <div class="sub-header-left">
         <h3 class="sub-header-title">Target Connection & Source Wizard</h3>
         <p class="sub-header-desc">
           Connect your target ERPNext/Frappe site to discover DocTypes, REST APIs, and business dependencies.
         </p>
       </div>
-      <button class="btn btn-outline" @click="useLocalDefaults">
-        <Zap :size="15" class="text-amber" />
-        <span>Auto-Fill Local Bench</span>
-      </button>
+      <div class="sub-header-actions">
+        <button class="btn btn-outline" @click="createNewConnection">
+          <Plus :size="14" />
+          <span>New Connection</span>
+        </button>
+        <button class="btn btn-outline-primary" @click="useLocalDefaults">
+          <Zap :size="14" class="text-amber" />
+          <span>Auto-Fill Local Bench</span>
+        </button>
+      </div>
     </div>
 
     <!-- Main 2-Column Content Grid -->
@@ -287,7 +359,12 @@ onMounted(() => {
               </div>
 
               <div class="form-field">
-                <label class="field-label">API Secret / Password <span class="required">*</span></label>
+                <div class="field-label-row">
+                  <label class="field-label">API Secret / Password <span class="required">*</span></label>
+                  <span v-if="isStoredPassword" class="stored-pill">
+                    <Lock :size="10" /> Stored in DB
+                  </span>
+                </div>
                 <input
                   v-model="form.api_secret"
                   type="password"
@@ -295,7 +372,9 @@ onMounted(() => {
                   placeholder="•••••••••••••••"
                   required
                 />
-                <span class="field-hint">Encrypted and access-controlled</span>
+                <span class="field-hint">
+                  {{ isStoredPassword ? 'Encrypted secret stored. Leave unchanged to keep current password.' : 'Encrypted and access-controlled.' }}
+                </span>
               </div>
             </div>
 
@@ -384,10 +463,11 @@ onMounted(() => {
               <button
                 type="button"
                 class="btn btn-secondary"
+                :disabled="isSaving"
                 @click="handleSaveConnection"
               >
                 <Save :size="15" />
-                <span>Save Connection</span>
+                <span>{{ isSaving ? 'Saving...' : 'Save Connection' }}</span>
               </button>
             </div>
 
@@ -415,7 +495,7 @@ onMounted(() => {
           </div>
 
           <div v-if="testResult" class="diagnostic-content">
-            <!-- Status Alert Box -->
+            <!-- Status Alert Banner -->
             <div class="verification-banner" :class="testResult.status.toLowerCase()">
               <CheckCircle2 v-if="testResult.status === 'Connected'" :size="18" class="text-green-700" />
               <AlertTriangle v-else-if="testResult.status === 'Blocked'" :size="18" class="text-amber-700" />
@@ -475,7 +555,10 @@ onMounted(() => {
         <!-- Saved Environments List Card -->
         <div class="card saved-card">
           <div class="card-head-compact">
-            <h4 class="card-title">Saved Environments ({{ connections.length }})</h4>
+            <div class="saved-head-row">
+              <h4 class="card-title">Saved Environments ({{ connections.length }})</h4>
+              <span class="saved-head-hint">Stored permanently in database</span>
+            </div>
           </div>
 
           <div v-if="connections.length" class="saved-list">
@@ -483,22 +566,29 @@ onMounted(() => {
               v-for="c in connections"
               :key="c.name"
               class="saved-row"
+              :class="{ 'is-active': activeConnectionName === (c.name || c.connection_name) }"
               @click="selectConnection(c)"
             >
+              <div class="saved-indicator"></div>
               <div class="saved-info">
-                <div class="saved-name">{{ c.connection_name }}</div>
+                <div class="saved-name-row">
+                  <span class="saved-name">{{ c.connection_name }}</span>
+                  <span v-if="activeConnectionName === (c.name || c.connection_name)" class="active-dot-pill">
+                    <Check :size="10" /> Active
+                  </span>
+                </div>
                 <div class="saved-meta">{{ c.site_url }} · {{ c.mode }}</div>
               </div>
 
               <div class="saved-tags">
                 <span class="tag-chip tag-env">{{ c.environment_type }}</span>
                 <span class="tag-chip" :class="c.connection_status === 'Connected' ? 'tag-success' : 'tag-neutral'">
-                  {{ c.connection_status }}
+                  {{ c.connection_status || 'Ready' }}
                 </span>
                 <button
                   type="button"
                   class="btn-delete"
-                  title="Delete Connection"
+                  title="Remove Connection from Database"
                   @click.stop="handleDeleteConnection(c.name)"
                 >
                   <Trash2 :size="13" />
@@ -507,7 +597,7 @@ onMounted(() => {
             </div>
           </div>
           <div v-else class="saved-empty">
-            No saved environments yet.
+            No saved environments stored yet. Fill the wizard and click "Save Connection".
           </div>
         </div>
       </div>
@@ -533,6 +623,10 @@ onMounted(() => {
   border-radius: 8px;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
+.sub-header-left {
+  display: flex;
+  flex-direction: column;
+}
 .sub-header-title {
   font-size: 0.95rem;
   font-weight: 700;
@@ -544,11 +638,16 @@ onMounted(() => {
   color: #64748b;
   margin: 2px 0 0 0;
 }
+.sub-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 
 /* Grid layout */
 .connections-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
@@ -619,7 +718,7 @@ onMounted(() => {
 }
 .segment-btn.active {
   background: #ffffff;
-  color: #1d4ed8;
+  color: #2563eb;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
@@ -642,6 +741,11 @@ onMounted(() => {
 .form-field.flex-2 { flex: 2; }
 .form-field.flex-1 { flex: 1; }
 
+.field-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
 .field-label {
   font-size: 0.8rem;
   font-weight: 600;
@@ -650,6 +754,20 @@ onMounted(() => {
 .required {
   color: #ef4444;
 }
+
+.stored-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #059669;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
 .field-input {
   height: 38px;
   padding: 0 12px;
@@ -758,9 +876,13 @@ onMounted(() => {
   border-color: #cbd5e1;
   color: #334155;
 }
-.btn-secondary:hover {
+.btn-secondary:hover:not(:disabled) {
   background: #f8fafc;
   border-color: #94a3b8;
+}
+.btn-secondary:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .btn-outline {
@@ -773,6 +895,18 @@ onMounted(() => {
 }
 .btn-outline:hover {
   background: #f1f5f9;
+}
+
+.btn-outline-primary {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+  font-size: 0.775rem;
+  height: 34px;
+  padding: 0 12px;
+}
+.btn-outline-primary:hover {
+  background: #dbeafe;
 }
 
 /* Alerts */
@@ -840,6 +974,29 @@ onMounted(() => {
 .banner-desc {
   font-size: 0.75rem;
   color: #475569;
+}
+
+.pill-badge {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.pill-badge.connected {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+.pill-badge.blocked {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+.pill-badge.failed {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
 }
 
 .meta-table {
@@ -926,6 +1083,17 @@ onMounted(() => {
 .saved-card {
   padding-bottom: 12px;
 }
+.saved-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+.saved-head-hint {
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
 .saved-list {
   display: flex;
   flex-direction: column;
@@ -936,22 +1104,59 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 12px;
+  position: relative;
+  padding: 10px 14px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
+  overflow: hidden;
 }
 .saved-row:hover {
   background: #f1f5f9;
   border-color: #cbd5e1;
+}
+.saved-row.is-active {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+.saved-row.is-active .saved-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3.5px;
+  background: #10b981;
+}
+
+.saved-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.saved-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .saved-name {
   font-size: 0.825rem;
   font-weight: 600;
   color: #0f172a;
 }
+.active-dot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #047857;
+  background: #d1fae5;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
 .saved-meta {
   font-size: 0.725rem;
   color: #64748b;
@@ -1001,7 +1206,7 @@ onMounted(() => {
 }
 
 .saved-empty {
-  padding: 20px;
+  padding: 24px;
   font-size: 0.8rem;
   color: #94a3b8;
   text-align: center;
