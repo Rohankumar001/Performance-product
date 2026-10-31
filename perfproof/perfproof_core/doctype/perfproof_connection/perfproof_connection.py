@@ -42,3 +42,4 @@ class PerfProofConnection(Document):
         frappe.db.commit()
 
         return result
+

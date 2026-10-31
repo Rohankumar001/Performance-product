@@ -59,3 +59,4 @@ class TestPerfProofConnection(unittest.TestCase):
         res = test_connection_live(data=data)
         self.assertEqual(res.get("status"), "Failed")
         self.assertIn("Authentication failed", res.get("error", ""))
+

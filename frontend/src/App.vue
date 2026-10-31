@@ -30,14 +30,40 @@ const currentTitle = computed(() => {
   return 'Overview'
 })
 
-const siteDomain = ref(window.location.hostname || 'Not Connected')
+const siteDomain = ref('Not Connected')
+const activeEnv = ref('Local')
+const isConnected = ref(false)
 const appPills = ref([])
+
+const currentSubtitle = computed(() => {
+  const p = route.path
+  if (p.startsWith('/connections')) return 'Configure & verify target ERPNext/Frappe instances and source code'
+  if (p.startsWith('/pipeline')) return 'Autonomous Concurrency Load Splitter & Stepped Verification'
+  if (p.startsWith('/scanner')) return 'Static AST Code Analysis, DocType Risk Map, and Vulnerability Scanner'
+  if (p.startsWith('/reports')) return 'Executive Go-Live Readiness Verdict & Benchmark Comparison'
+  return `Target: ${siteDomain.value} · Environment: ${activeEnv.value}`
+})
 
 onMounted(async () => {
   try {
-    const cfg = await api.getTargetConfig()
-    if (cfg && cfg.target_url) {
-      siteDomain.value = cfg.target_url.replace(/^https?:\/\//, '').split('/')[0]
+    const conns = await api.listConnections()
+    if (conns && conns.length) {
+      const active = conns.find(c => c.connection_status === 'Connected') || conns[0]
+      if (active) {
+        siteDomain.value = (active.site_url || '').replace(/^https?:\/\//, '')
+        activeEnv.value = active.environment_type || 'Local'
+        isConnected.value = active.connection_status === 'Connected'
+        if (active.detected_apps) {
+          try {
+            appPills.value = typeof active.detected_apps === 'string' ? JSON.parse(active.detected_apps) : active.detected_apps
+          } catch (e) {}
+        }
+      }
+    } else {
+      const cfg = await api.getTargetConfig()
+      if (cfg && cfg.target_url) {
+        siteDomain.value = cfg.target_url.replace(/^https?:\/\//, '').split('/')[0]
+      }
     }
   } catch (e) {
     // Keep default
@@ -68,9 +94,9 @@ function compareRuns() {
 
       <!-- Stage Site Card -->
       <div class="stage-site-card">
-        <div class="stage-label">STAGE SITE</div>
+        <div class="stage-label">ACTIVE TARGET</div>
         <div class="stage-domain">{{ siteDomain }}</div>
-        <div class="stage-pills">
+        <div v-if="appPills.length" class="stage-pills">
           <span v-for="app in appPills" :key="app" class="stage-pill">{{ app }}</span>
         </div>
       </div>
@@ -105,16 +131,20 @@ function compareRuns() {
         <div class="navbar-title">
           <h2>{{ currentTitle }}</h2>
           <div class="navbar-subtitle">
-            Run #14 · Month-end close · 320 users · 22 Sep 2026, 14:10
+            {{ currentSubtitle }}
           </div>
         </div>
         <div class="navbar-actions">
-          <span class="btn-health">
+          <span v-if="isConnected" class="btn-health">
             <span class="health-dot"></span>
-            Stage healthy
+            Connected · {{ activeEnv }}
           </span>
-          <button class="btn-white" @click="compareRuns">Compare runs</button>
-          <button class="btn-blue" @click="triggerNewLoadTest">New load test</button>
+          <span v-else class="btn-health-offline">
+            <span class="health-dot-offline"></span>
+            Not Connected
+          </span>
+          <button class="btn-white" @click="router.push('/scanner')">Scan Codebase</button>
+          <button class="btn-blue" @click="triggerNewLoadTest">Launch Load Test</button>
         </div>
       </header>
 

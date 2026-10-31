@@ -214,6 +214,26 @@ body {
   border-radius: 50%;
 }
 
+.btn-health-offline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 9999px;
+}
+
+.health-dot-offline {
+  width: 6px;
+  height: 6px;
+  background-color: #94a3b8;
+  border-radius: 50%;
+}
+
 .btn-white {
   display: inline-flex;
   align-items: center;

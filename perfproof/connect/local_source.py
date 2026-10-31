@@ -44,3 +44,4 @@ def inspect_local_bench(bench_path: str) -> dict:
         "apps_dir": apps_dir,
         "apps": detected_apps,
     }
+

@@ -59,3 +59,4 @@ def sync_git_repository(
     except Exception as e:
         err_msg = str(e).replace(token or "____", "***") if token else str(e)
         return {"success": False, "error": f"Git operation error: {err_msg}"}
+
