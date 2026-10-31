@@ -29,6 +29,15 @@ def ensure_local_admin_keys():
     return {"api_key": user.api_key, "api_secret": new_secret}
 
 
+def _has_secret(doctype: str, name: str, fieldname: str) -> bool:
+    """Check if an encrypted secret exists in __Auth table."""
+    res = frappe.db.sql(
+        "SELECT 1 FROM `__Auth` WHERE doctype=%s AND name=%s AND fieldname=%s LIMIT 1",
+        (doctype, name, fieldname),
+    )
+    return bool(res)
+
+
 @frappe.whitelist()
 def list_connections():
     """List all configured PerfProof connections with complete metadata."""
@@ -60,11 +69,7 @@ def list_connections():
         order_by="creation desc",
     )
     for c in conns:
-        c["has_secret"] = bool(frappe.db.get_value(
-            "__Auth",
-            {"doctype": "PerfProof Connection", "name": c["name"], "fieldname": "api_secret"},
-            "password"
-        ))
+        c["has_secret"] = _has_secret("PerfProof Connection", c["name"], "api_secret")
     return conns
 
 
@@ -76,16 +81,8 @@ def get_connection(name: str):
 
     doc = frappe.get_doc("PerfProof Connection", name)
     doc_dict = doc.as_dict()
-    has_secret = bool(frappe.db.get_value(
-        "__Auth",
-        {"doctype": "PerfProof Connection", "name": doc.name, "fieldname": "api_secret"},
-        "password"
-    ))
-    has_git_token = bool(frappe.db.get_value(
-        "__Auth",
-        {"doctype": "PerfProof Connection", "name": doc.name, "fieldname": "git_token"},
-        "password"
-    ))
+    has_secret = _has_secret("PerfProof Connection", doc.name, "api_secret")
+    has_git_token = _has_secret("PerfProof Connection", doc.name, "git_token")
     doc_dict["has_secret"] = has_secret
     doc_dict["has_git_token"] = has_git_token
     doc_dict["api_secret"] = "••••••••" if has_secret else ""
