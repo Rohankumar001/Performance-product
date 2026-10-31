@@ -113,3 +113,39 @@ def stop_load_test(run_id: str):
         manager.stop()
         return {"status": "Stopping", "run_id": run_id}
     return {"status": "Not Found", "run_id": run_id}
+
+
+@frappe.whitelist()
+def run_vabt_suite(connection_name: str = "Local Bench (pp.localhost)"):
+    """Execute complete VABT functional, business rules, and boundary tests."""
+    from perfproof.load_test.vabt_runner import VABTRunner
+    runner = VABTRunner(connection_name)
+    return runner.run_all_validation_tests()
+
+
+@frappe.whitelist()
+def get_api_catalogue(connection_name: str = "Local Bench (pp.localhost)"):
+    """Retrieve discovered DocTypes and REST API endpoints."""
+    from perfproof.load_test.api_discovery import APIDiscoveryEngine
+    engine = APIDiscoveryEngine(connection_name)
+    return engine.discover_all()
+
+
+@frappe.whitelist()
+def export_run_csv(run_id: str):
+    """Return CSV formatted string of run aggregate report."""
+    from perfproof.load_test.exporter import ResultExporter
+    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
+    data = json.loads(cached) if cached else {}
+    return ResultExporter.to_csv(data)
+
+
+@frappe.whitelist()
+def export_run_html(run_id: str):
+    """Return standalone HTML dashboard."""
+    from perfproof.load_test.exporter import ResultExporter
+    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
+    data = json.loads(cached) if cached else {}
+    return ResultExporter.to_html(data)
+
+

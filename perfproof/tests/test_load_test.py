@@ -97,3 +97,72 @@ class TestJMeterLoadTest(unittest.TestCase):
         self.assertEqual(first_sample["status_code"], 200)
         self.assertTrue(first_sample["success"])
         self.assertIn("Administrator", first_sample["response_preview"])
+
+    def test_vabt_suite_execution(self):
+        """Test that VABT functional suite runs against local bench with 100% pass rate."""
+        from perfproof.load_test.vabt_runner import run_vabt_suite
+        res = run_vabt_suite("Local Bench (pp.localhost)")
+        self.assertEqual(res["total_tests"], 5)
+        self.assertEqual(res["passed"], 5)
+        self.assertEqual(res["failed"], 0)
+        self.assertEqual(res["success_rate_pct"], 100.0)
+
+    def test_api_discovery_catalogue(self):
+        """Test automatic DocType and API discovery catalogue."""
+        from perfproof.load_test.api_discovery import get_api_catalogue
+        catalogue = get_api_catalogue("Local Bench (pp.localhost)")
+        self.assertGreater(catalogue["doctypes_count"], 5)
+        self.assertGreater(catalogue["endpoints_count"], 3)
+        dt_names = [d["name"] for d in catalogue["doctypes"]]
+        self.assertIn("Sales Order", dt_names)
+        self.assertIn("Customer", dt_names)
+        self.assertIn("Item", dt_names)
+
+    def test_export_csv_and_html(self):
+        """Test exporting run aggregate reports to CSV and standalone HTML."""
+        from perfproof.load_test.exporter import ResultExporter
+        sample_data = {
+            "run_id": "RUN-TEST-001",
+            "title": "Sample Report",
+            "status": "Completed",
+            "aggregate_report": [
+                {
+                    "label": "Auth Ping",
+                    "samples": 10,
+                    "average_ms": 25.4,
+                    "median_ms": 24.0,
+                    "p90_ms": 30.0,
+                    "p95_ms": 32.0,
+                    "p99_ms": 35.0,
+                    "min_ms": 20.0,
+                    "max_ms": 35.0,
+                    "error_pct": 0.0,
+                    "throughput_rps": 5.2,
+                    "received_kb_sec": 0.15,
+                }
+            ],
+            "totals": {
+                "samples": 10,
+                "average_ms": 25.4,
+                "median_ms": 24.0,
+                "p90_ms": 30.0,
+                "p95_ms": 32.0,
+                "p99_ms": 35.0,
+                "min_ms": 20.0,
+                "max_ms": 35.0,
+                "error_pct": 0.0,
+                "throughput_rps": 5.2,
+                "received_kb_sec": 0.15,
+            },
+        }
+
+        csv_text = ResultExporter.to_csv(sample_data)
+        self.assertIn("Label,Samples,Average (ms)", csv_text)
+        self.assertIn("Auth Ping,10,25.4", csv_text)
+        self.assertIn("TOTAL,10,25.4", csv_text)
+
+        html_text = ResultExporter.to_html(sample_data)
+        self.assertIn("Apache JMeter Aggregate Report", html_text)
+        self.assertIn("Auth Ping", html_text)
+        self.assertIn("RUN-TEST-001", html_text)
+
