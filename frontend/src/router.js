@@ -14,7 +14,6 @@ const routes = [
   { path: '/pipeline', name: 'Pipeline', component: PipelineRunner },
   { path: '/overview', name: 'Overview', component: Overview },
   { path: '/scanner', name: 'Scanner', component: Scanner },
-  { path: '/deploytrace', redirect: '/pipeline' },
   { path: '/scenarios', name: 'Scenarios', component: Scenarios },
   { path: '/runs', name: 'Runs', component: Runs },
   { path: '/runs/:name', name: 'RunLive', component: RunLive },

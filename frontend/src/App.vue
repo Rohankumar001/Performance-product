@@ -64,7 +64,7 @@ function compareRuns() {
       <div class="brand-section">
         <div class="brand-avatar">P</div>
         <div class="brand-text">
-          <h1>PerfProof AI</h1>
+          <h1>PerfProof</h1>
           <p>Go-live readiness for Frappe</p>
         </div>
       </div>
@@ -97,7 +97,7 @@ function compareRuns() {
 
       <!-- Sidebar Disclaimer Footer -->
       <div class="sidebar-disclaimer">
-        Sample data. Every figure is labelled Measured, Calculated or Verified. Production sites are blocked from testing.
+        Every figure is labelled Measured, Calculated or Verified. Production sites are blocked from testing.
       </div>
     </aside>
 
