@@ -89,3 +89,31 @@ class TestPerfProofPrerequisites(unittest.TestCase):
         # Cleanup
         clean_res = cleanup_prerequisites()
         self.assertTrue(clean_res.get("success"))
+
+    def test_prompt_parsing(self):
+        """Test natural language parsing with user-specified typos and entities."""
+        from perfproof.api.prerequisites import parse_prerequisites_prompt
+
+        prompt = "i want 30 customer detail along with the address and phone nummber to be set for those customer"
+        parsed = parse_prerequisites_prompt(prompt)
+        self.assertEqual(parsed["target_customers"], 30)
+        self.assertTrue(parsed["require_address"])
+        self.assertTrue(parsed["require_phone"])
+
+    def test_validate_and_provision_endpoint(self):
+        """Test unified validate_and_provision end-to-end execution."""
+        from perfproof.api.prerequisites import validate_and_provision
+
+        prompt = "i want 5 customer detail along with the address and phone nummber to be set for those customer"
+        res = validate_and_provision(target_users=2, target_customers=5, target_items=2, prompt=prompt)
+        self.assertTrue(res.get("success"))
+        self.assertTrue(res["refreshed_check"]["all_ready"])
+        self.assertGreaterEqual(len(res["refreshed_check"]["sample_customers"]), 1)
+        self.assertTrue(res["refreshed_check"]["sample_customers"][0]["phone"])
+
+        # Second call should recognize already_ready
+        res2 = validate_and_provision(target_users=2, target_customers=5, target_items=2, prompt=prompt)
+        self.assertTrue(res2["was_already_ready"])
+
+        # Cleanup
+        cleanup_prerequisites()

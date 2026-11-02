@@ -70,6 +70,17 @@ export const api = {
       create_phone: create_phone ? 1 : 0,
       prompt
     }),
+  validateAndProvision: (scenario, target_users, connection_name, target_customers, target_items, require_address, require_phone, prompt) =>
+    callApi('prerequisites.validate_and_provision', {
+      scenario,
+      target_users,
+      connection_name,
+      target_customers,
+      target_items,
+      require_address: require_address ? 1 : 0,
+      require_phone: require_phone ? 1 : 0,
+      prompt
+    }),
   parsePrerequisites: (prompt) =>
     callApi('prerequisites.parse_prerequisites', { prompt }),
   cleanupPrerequisites: (connection_name) =>

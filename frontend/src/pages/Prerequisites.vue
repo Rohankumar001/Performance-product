@@ -60,12 +60,14 @@ const requirePhone = ref(true)
 
 // Execution States
 const isChecking = ref(false)
+const isProcessing = ref(false)
+const processingStatusText = ref('')
 const isProvisioning = ref(false)
 const isCleaning = ref(false)
 const checkResult = ref(null)
 const logMessages = ref([])
 const provisionedAudit = ref(null)
-const showCustomersPreview = ref(false)
+const showCustomersPreview = ref(true)
 
 const allReady = computed(() => checkResult.value?.all_ready || false)
 const missingCount = computed(() => checkResult.value?.missing_count || 0)
@@ -101,28 +103,94 @@ function parsePromptClient(text) {
   }
 }
 
-function useExamplePrompt(example) {
-  prereqPrompt.value = example
-  applyPromptAndCheck()
+function onPromptInput() {
+  const p = parsePromptClient(prereqPrompt.value)
+  if (p.target_customers) targetCustomers.value = p.target_customers
+  if (p.target_users) targetUsers.value = p.target_users
+  if (p.target_items) targetItems.value = p.target_items
+  if (p.require_address) requireAddress.value = true
+  if (p.require_phone) requirePhone.value = true
+  if (p.scenario) selectedScenario.value = p.scenario
+
+  const items = []
+  items.push(`${targetCustomers.value} Customers`)
+  if (requireAddress.value) items.push('Address')
+  if (requirePhone.value) items.push('Phone Number')
+  items.push(`${targetUsers.value} Users`)
+  items.push(`${targetItems.value} Items`)
+  extractedSummary.value = items.join(' • ')
 }
 
-async function applyPromptAndCheck() {
+function useExamplePrompt(example) {
+  prereqPrompt.value = example
+  onPromptInput()
+  validateAndAutoProvision()
+}
+
+async function validateAndAutoProvision() {
   if (!prereqPrompt.value || !prereqPrompt.value.trim()) {
     prereqPrompt.value = 'i want 30 customer detail along with the address and phone nummber to be set for those customer'
   }
+  onPromptInput()
+
+  isProcessing.value = true
+  processingStatusText.value = 'Validating requirements against system database and auto-provisioning...'
+  logMessages.value = [
+    `Analyzing requirement prompt: "${prereqPrompt.value}"...`,
+    `Target: ${targetUsers.value} Users, ${targetCustomers.value} Customers, ${targetItems.value} Items...`,
+    'Step 1: Validating against existing database records...',
+    'Step 2: Auto-provisioning any missing test entities...',
+    'Step 3: Verifying primary billing addresses and contact phone numbers...'
+  ]
+
+  try {
+    const res = await api.validateAndProvision(
+      selectedScenario.value,
+      targetUsers.value,
+      null,
+      targetCustomers.value,
+      targetItems.value,
+      requireAddress.value,
+      requirePhone.value,
+      prereqPrompt.value
+    )
+
+    if (res.action_details) {
+      provisionedAudit.value = {
+        message: res.message,
+        details: res.action_details,
+        counts: res.created_counts,
+        was_already_ready: res.was_already_ready
+      }
+    }
+
+    if (res.refreshed_check) {
+      checkResult.value = res.refreshed_check
+      if (res.refreshed_check.target_customers) targetCustomers.value = res.refreshed_check.target_customers
+      if (res.refreshed_check.target_users) targetUsers.value = res.refreshed_check.target_users
+      if (res.refreshed_check.target_items) targetItems.value = res.refreshed_check.target_items
+    }
+
+    showCustomersPreview.value = true
+    logMessages.value.push(`✓ ${res.message || 'Prerequisites validated and ready.'}`)
+  } catch (err) {
+    console.error('Failed to validate and provision prerequisites:', err)
+    logMessages.value.push(`Error: ${err.message || 'Validation failed'}`)
+    alert(err.message || 'Failed to validate and provision prerequisites')
+  } finally {
+    isProcessing.value = false
+    processingStatusText.value = ''
+  }
+}
+
+async function inspectOnly() {
+  if (!prereqPrompt.value || !prereqPrompt.value.trim()) {
+    prereqPrompt.value = 'i want 30 customer detail along with the address and phone nummber to be set for those customer'
+  }
+  onPromptInput()
 
   isChecking.value = true
   try {
-    // 1. Client-side instant extraction
-    const clientParsed = parsePromptClient(prereqPrompt.value)
-    if (clientParsed.target_customers) targetCustomers.value = clientParsed.target_customers
-    if (clientParsed.target_users) targetUsers.value = clientParsed.target_users
-    if (clientParsed.target_items) targetItems.value = clientParsed.target_items
-    if (clientParsed.require_address) requireAddress.value = true
-    if (clientParsed.require_phone) requirePhone.value = true
-    if (clientParsed.scenario) selectedScenario.value = clientParsed.scenario
-
-    // 2. Server-side check
     const res = await api.checkPrerequisites(
       selectedScenario.value,
       targetUsers.value,
@@ -134,22 +202,7 @@ async function applyPromptAndCheck() {
       prereqPrompt.value
     )
     checkResult.value = res
-
-    if (res.target_customers) targetCustomers.value = res.target_customers
-    if (res.target_users) targetUsers.value = res.target_users
-    if (res.target_items) targetItems.value = res.target_items
-    if (res.require_address !== undefined) requireAddress.value = res.require_address
-    if (res.require_phone !== undefined) requirePhone.value = res.require_phone
-
-    const items = []
-    items.push(`${targetCustomers.value} Customers`)
-    if (requireAddress.value) items.push('Address')
-    if (requirePhone.value) items.push('Phone Number')
-    items.push(`${targetUsers.value} Users`)
-    items.push(`${targetItems.value} Items`)
-    extractedSummary.value = items.join(' • ')
   } catch (err) {
-    console.error('Failed to inspect prerequisites:', err)
     alert(err.message || 'Failed to inspect prerequisites')
   } finally {
     isChecking.value = false
@@ -157,24 +210,7 @@ async function applyPromptAndCheck() {
 }
 
 async function runCheck() {
-  isChecking.value = true
-  try {
-    const res = await api.checkPrerequisites(
-      selectedScenario.value,
-      targetUsers.value,
-      null,
-      targetCustomers.value,
-      targetItems.value,
-      requireAddress.value,
-      requirePhone.value,
-      prereqPrompt.value
-    )
-    checkResult.value = res
-  } catch (err) {
-    alert(err.message || 'Failed to inspect prerequisites')
-  } finally {
-    isChecking.value = false
-  }
+  await inspectOnly()
 }
 
 async function runProvision() {
@@ -217,9 +253,10 @@ async function runProvision() {
     if (res.refreshed_check) {
       checkResult.value = res.refreshed_check
     } else {
-      await runCheck()
+      await inspectOnly()
     }
 
+    showCustomersPreview.value = true
     logMessages.value.push(
       `✓ ${res.message || 'Successfully provisioned all prerequisites.'}`
     )
@@ -241,7 +278,7 @@ async function runCleanup() {
     const res = await api.cleanupPrerequisites()
     alert(res.message || 'Cleanup completed.')
     provisionedAudit.value = null
-    await runCheck()
+    await inspectOnly()
     logMessages.value.push(`✓ ${res.message || 'Test data purged.'}`)
   } catch (err) {
     alert(err.message || 'Failed to cleanup test data')
@@ -262,7 +299,8 @@ function proceedToLoadTest() {
 }
 
 onMounted(() => {
-  applyPromptAndCheck()
+  onPromptInput()
+  inspectOnly()
 })
 </script>
 
@@ -319,22 +357,41 @@ onMounted(() => {
           type="text"
           class="pic-input"
           placeholder="e.g. i want 30 customer detail along with the address and phone nummber to be set for those customer"
-          @keydown.enter="applyPromptAndCheck"
+          @input="onPromptInput"
+          @keydown.enter="validateAndAutoProvision"
         />
         <button
           type="button"
           class="btn-brand"
-          :disabled="isChecking"
-          @click="applyPromptAndCheck"
+          :disabled="isProcessing || isChecking"
+          @click="validateAndAutoProvision"
+        >
+          <RefreshCw v-if="isProcessing" :size="14" class="animate-spin" />
+          <Sparkles v-else :size="14" />
+          <span>{{ isProcessing ? 'Validating & Provisioning...' : 'Validate & Auto-Provision Prerequisites' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn-white"
+          :disabled="isProcessing || isChecking"
+          title="Inspect existing system records without creating new data"
+          @click="inspectOnly"
         >
           <RefreshCw v-if="isChecking" :size="14" class="animate-spin" />
           <Search v-else :size="14" />
-          <span>{{ isChecking ? 'Checking System...' : 'Check System for Prerequisites' }}</span>
+          <span>{{ isChecking ? 'Inspecting...' : 'Inspect System Only' }}</span>
         </button>
       </div>
 
+      <!-- Execution Status Pipeline Banner -->
+      <div v-if="isProcessing" class="pic-processing-banner">
+        <RefreshCw :size="14" class="animate-spin text-brand" />
+        <span>{{ processingStatusText }}</span>
+      </div>
+
       <div class="pic-examples-row">
-        <span class="examples-tag">Quick Examples:</span>
+        <span class="examples-tag">Quick Scenarios:</span>
         <button
           v-for="(ex, idx) in promptExamples"
           :key="idx"
@@ -480,8 +537,12 @@ onMounted(() => {
       <div class="psc-head">
         <CheckCircle2 :size="24" class="text-success" />
         <div>
-          <h3 class="psc-title">Prerequisites Successfully Provisioned</h3>
-          <p class="psc-subtitle">Here is what PerfProof created and verified in the system for your test:</p>
+          <h3 class="psc-title">
+            {{ provisionedAudit.was_already_ready ? 'Prerequisites Verified in System' : 'Prerequisites Successfully Provisioned' }}
+          </h3>
+          <p class="psc-subtitle">
+            {{ provisionedAudit.message || 'All requested entities are verified and ready for testing.' }}
+          </p>
         </div>
 
         <button
@@ -501,7 +562,7 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- Optional Customer Details Preview Table -->
+      <!-- Customer Details Preview Table -->
       <div v-if="showCustomersPreview && sampleCustomers.length" class="customer-preview-table-wrap">
         <table class="cust-table">
           <thead>
@@ -516,8 +577,8 @@ onMounted(() => {
             <tr v-for="c in sampleCustomers" :key="c.name">
               <td class="font-mono text-bold">{{ c.name }}</td>
               <td>{{ c.address }}</td>
-              <td class="font-mono">{{ c.phone }}</td>
-              <td><span class="badge-ready">✓ Ready</span></td>
+              <td class="font-mono text-phone">{{ c.phone }}</td>
+              <td><span class="badge-ready">✓ Verified & Linked</span></td>
             </tr>
           </tbody>
         </table>
@@ -796,6 +857,24 @@ onMounted(() => {
 .example-pill-btn:hover {
   background: #e2e8f0;
   color: #0f172a;
+}
+
+.pic-processing-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.text-phone {
+  color: #0f766e;
+  font-weight: 600;
 }
 
 /* Params Card */

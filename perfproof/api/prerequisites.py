@@ -261,13 +261,19 @@ def check_prerequisites(
 
     # Sample preview of created customers
     sample_customers = []
-    for c_name in perf_cust_names[:10]:
+    for c_name in perf_cust_names[:30]:
         addr = frappe.db.get_value("Address", {"address_title": c_name}, ["address_line1", "city", "phone"], as_dict=True)
-        ct = frappe.db.get_value("Contact", {"email_id": f"contact.{c_name.replace(TEST_CUSTOMER_PREFIX, '')}@perfproof.test"}, ["phone", "mobile_no"], as_dict=True)
+        cust_phone = frappe.db.get_value("Customer", c_name, "mobile_no")
+        if not cust_phone:
+            ct_name = frappe.db.get_value("Dynamic Link", {"link_doctype": "Customer", "link_name": c_name, "parenttype": "Contact"}, "parent")
+            if ct_name:
+                cust_phone = frappe.db.get_value("Contact Phone", {"parent": ct_name}, "phone")
+        if not cust_phone and addr:
+            cust_phone = addr.phone
         sample_customers.append({
             "name": c_name,
             "address": f"{addr.address_line1}, {addr.city}" if addr else "Address linked",
-            "phone": ct.mobile_no if ct and ct.mobile_no else (addr.phone if addr and addr.phone else "+91 98200 XXXXX")
+            "phone": cust_phone or "+91 98200 XXXXX"
         })
 
     return {
@@ -339,7 +345,9 @@ def provision_prerequisites(
     created_prices = 0
 
     orig_in_test = getattr(frappe.flags, "in_test", False)
+    orig_in_import = getattr(frappe.flags, "in_import", False)
     frappe.flags.in_test = True
+    frappe.flags.in_import = True
 
     # 1. Resolve Company
     company = frappe.db.get_single_value("Global Defaults", "default_company")
@@ -383,10 +391,9 @@ def provision_prerequisites(
             user.send_welcome_email = 0
             user.user_type = "System User"
             user.flags.ignore_password_policy = True
-            user.insert(ignore_permissions=True)
-
             for role in roles_to_assign:
-                user.add_roles(role)
+                user.append("roles", {"role": role})
+            user.insert(ignore_permissions=True)
 
             update_password(user=email, pwd=DEFAULT_PASSWORD)
 
@@ -455,16 +462,13 @@ def provision_prerequisites(
             has_contact = frappe.db.get_value("Dynamic Link", {"link_doctype": "Customer", "link_name": c_name, "parenttype": "Contact"}, "parent")
             if not has_contact:
                 try:
-                    ct = frappe.get_doc({
-                        "doctype": "Contact",
-                        "first_name": "Operations",
-                        "last_name": f"Manager {i:02d}",
-                        "phone": phone_num,
-                        "mobile_no": phone_num,
-                        "email_id": f"contact.{i:02d}@perfproof.test",
-                        "is_primary_contact": 1,
-                        "links": [{"link_doctype": "Customer", "link_name": c_name}]
-                    })
+                    ct = frappe.new_doc("Contact")
+                    ct.first_name = "Operations"
+                    ct.last_name = f"Manager {i:02d}"
+                    ct.is_primary_contact = 1
+                    ct.append("links", {"link_doctype": "Customer", "link_name": c_name})
+                    ct.append("phone_nos", {"phone": phone_num, "is_primary_phone": 1, "is_primary_mobile_no": 1})
+                    ct.append("email_ids", {"email_id": f"contact.{i:02d}@perfproof.test", "is_primary": 1})
                     ct.insert(ignore_permissions=True)
                     contact_doc = ct
                     created_contacts += 1
@@ -527,6 +531,7 @@ def provision_prerequisites(
     frappe.db.commit()
 
     frappe.flags.in_test = orig_in_test
+    frappe.flags.in_import = orig_in_import
 
     # Return refreshed verification
     refreshed = check_prerequisites(
@@ -557,6 +562,8 @@ def provision_prerequisites(
     if created_items > 0:
         action_details.append(f"Created {created_items} Sales Items with Standard Selling prices")
 
+    frappe.clear_messages()
+
     return {
         "success": True,
         "message": (
@@ -575,6 +582,68 @@ def provision_prerequisites(
         "action_details": action_details,
         "refreshed_check": refreshed
     }
+
+
+@frappe.whitelist(allow_guest=True)
+def validate_and_provision(
+    scenario: str = "Sales Order",
+    target_users: int | str = 100,
+    connection_name: str = None,
+    target_customers: int | str = None,
+    target_items: int | str = None,
+    require_address: int | str | bool = 1,
+    require_phone: int | str | bool = 1,
+    prompt: str = None
+) -> dict:
+    """Validate system against prompt/parameters, auto-provision missing prerequisites if needed, and return verified state."""
+    # Step 1: Initial check
+    initial_check = check_prerequisites(
+        scenario=scenario,
+        target_users=target_users,
+        connection_name=connection_name,
+        target_customers=target_customers,
+        target_items=target_items,
+        require_address=require_address,
+        require_phone=require_phone,
+        prompt=prompt
+    )
+
+    # If already ready, return verification summary
+    if initial_check.get("all_ready"):
+        action_details = [
+            f"Verified {initial_check['target_users']} Virtual Users ready in system",
+            f"Verified {initial_check['target_customers']} Customers ready in system",
+        ]
+        if initial_check.get("require_address"):
+            action_details.append(f"Verified {initial_check['target_customers']} Primary Billing/Shipping Addresses linked")
+        if initial_check.get("require_phone"):
+            action_details.append(f"Verified {initial_check['target_customers']} Primary Contacts with Phone Numbers linked")
+        action_details.append(f"Verified {initial_check['target_items']} Sales Items with Standard Selling prices")
+        action_details.append("Verified Company & Fiscal Environment ready")
+
+        frappe.clear_messages()
+        return {
+            "success": True,
+            "was_already_ready": True,
+            "message": f"All prerequisites already exist and are 100% verified for {initial_check['target_users']} users and {initial_check['target_customers']} customers.",
+            "created_counts": {"users": 0, "customers": 0, "addresses": 0, "contacts": 0, "items": 0, "prices": 0},
+            "action_details": action_details,
+            "refreshed_check": initial_check
+        }
+
+    # Step 2: Auto-provision missing entities
+    provision_res = provision_prerequisites(
+        scenario=scenario,
+        target_users=target_users,
+        connection_name=connection_name,
+        target_customers=target_customers,
+        target_items=target_items,
+        create_address=require_address,
+        create_phone=require_phone,
+        prompt=prompt
+    )
+    provision_res["was_already_ready"] = False
+    return provision_res
 
 
 @frappe.whitelist(allow_guest=True)
