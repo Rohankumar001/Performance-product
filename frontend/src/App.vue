@@ -5,7 +5,6 @@ import { api } from '@/api'
 import {
   Server,
   FileText,
-  Zap,
   PlayCircle,
 } from 'lucide-vue-next'
 
@@ -15,7 +14,6 @@ const router = useRouter()
 const navItems = [
   { name: 'Connections', path: '/connections', icon: Server },
   { name: 'Load Testing', path: '/load-test', icon: PlayCircle },
-  { name: 'Pipeline & Splitter', path: '/pipeline', icon: Zap },
   { name: 'Readiness Report', path: '/reports', icon: FileText },
 ]
 
@@ -23,7 +21,6 @@ const currentTitle = computed(() => {
   const p = route.path
   if (p.startsWith('/connections')) return 'Connection & Source Setup Wizard'
   if (p.startsWith('/load-test')) return 'JMeter Load Test & Performance Cockpit'
-  if (p.startsWith('/pipeline')) return 'Autonomous Pipeline & Dynamic Load Splitter'
   if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
   return 'PerfProof'
 })
@@ -37,7 +34,6 @@ const currentSubtitle = computed(() => {
   const p = route.path
   if (p.startsWith('/connections')) return 'Configure & verify target ERPNext/Frappe instances and source code'
   if (p.startsWith('/load-test')) return 'Virtual Users, HTTP Request Samplers, Dynamic Correlation & Aggregate Reports'
-  if (p.startsWith('/pipeline')) return 'Autonomous Concurrency Load Splitter & Stepped Verification'
   if (p.startsWith('/reports')) return 'Executive Go-Live Readiness Verdict & Benchmark Comparison'
   return `Target: ${siteDomain.value} · Environment: ${activeEnv.value}`
 })

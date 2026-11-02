@@ -29,7 +29,7 @@ onMounted(loadRuns)
         <p class="page-desc">History of all stepped load tests and micro-verification runs</p>
       </div>
       <div>
-        <RouterLink to="/pipeline" class="btn btn-primary">Start New Run</RouterLink>
+        <RouterLink to="/load-test" class="btn btn-primary">Start New Run</RouterLink>
       </div>
     </div>
 

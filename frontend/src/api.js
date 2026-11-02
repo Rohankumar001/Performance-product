@@ -87,14 +87,7 @@ export const api = {
   getSettings: () => callApi('admin.get_settings'),
   saveSettings: (settings) => callApi('admin.save_settings', { settings }),
 
-  // Autonomous Pipeline & Load Splitter UI Actions
-  runAutonomousPipeline: (args) => callApi('pipeline.run_full_pipeline', args),
-  runLoadSplitter: (args) => callApi('pipeline.run_load_splitter', args),
-  getLoadSplitterTelemetry: () => callApi('pipeline.get_load_splitter_telemetry'),
-  seedBulkOrders: (count) => callApi('pipeline.seed_bulk_orders', { count }),
-  getOrderStats: () => callApi('pipeline.get_order_stats'),
-  saveTargetConfig: (args) => callApi('pipeline.save_target_config', args),
+  // Target Config
   getTargetConfig: () => callApi('pipeline.get_target_config'),
-  getLatestPipelineRun: () => callApi('pipeline.get_latest_pipeline_run'),
 }
 
