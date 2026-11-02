@@ -11,9 +11,10 @@
     href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="/assets/perfproof/frontend/index.css">
+  <script id="perfproof-boot" type="application/json">{{ boot | tojson }}</script>
   <script>
-    window.boot = {{ boot | tojson }};
-    window.csrf_token = "{{ boot.csrf_token }}";
+    window.boot = JSON.parse(document.getElementById("perfproof-boot").textContent || "{}");
+    window.csrf_token = window.boot ? window.boot.csrf_token : "";
   </script>
 </head>
 
