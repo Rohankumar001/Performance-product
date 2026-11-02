@@ -48,7 +48,7 @@ export const api = {
   ensureLocalAdminKeys: () => callApi('connections.ensure_local_admin_keys'),
 
   // System Prerequisites & Test Data Provisioning
-  checkPrerequisites: (scenario, target_users, connection_name, target_customers, target_items, require_address, require_phone) =>
+  checkPrerequisites: (scenario, target_users, connection_name, target_customers, target_items, require_address, require_phone, prompt) =>
     callApi('prerequisites.check_prerequisites', {
       scenario,
       target_users,
@@ -56,9 +56,10 @@ export const api = {
       target_customers,
       target_items,
       require_address: require_address ? 1 : 0,
-      require_phone: require_phone ? 1 : 0
+      require_phone: require_phone ? 1 : 0,
+      prompt
     }),
-  provisionPrerequisites: (scenario, target_users, connection_name, target_customers, target_items, create_address, create_phone) =>
+  provisionPrerequisites: (scenario, target_users, connection_name, target_customers, target_items, create_address, create_phone, prompt) =>
     callApi('prerequisites.provision_prerequisites', {
       scenario,
       target_users,
@@ -66,8 +67,11 @@ export const api = {
       target_customers,
       target_items,
       create_address: create_address ? 1 : 0,
-      create_phone: create_phone ? 1 : 0
+      create_phone: create_phone ? 1 : 0,
+      prompt
     }),
+  parsePrerequisites: (prompt) =>
+    callApi('prerequisites.parse_prerequisites', { prompt }),
   cleanupPrerequisites: (connection_name) =>
     callApi('prerequisites.cleanup_prerequisites', { connection_name }),
 

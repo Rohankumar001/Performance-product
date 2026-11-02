@@ -17,10 +17,23 @@ import {
   Check,
   AlertCircle,
   MapPin,
-  Phone
+  Phone,
+  Search,
+  Eye,
+  EyeOff
 } from 'lucide-vue-next'
 
 const router = useRouter()
+
+// Prompt Input State
+const prereqPrompt = ref('')
+const extractedSummary = ref('')
+const promptExamples = [
+  'i want 30 customer detail along with the address and phone nummber to be set for those customer',
+  '100 users for Sales Order with 30 customers, address and phone',
+  '50 users for Sales Invoice Billing with 10 customers and items',
+  '250 users for high-concurrency surge test with 50 customers'
+]
 
 // 1. Target Workflow / Scenario
 const selectedScenario = ref('Sales Order')
@@ -52,9 +65,64 @@ const isCleaning = ref(false)
 const checkResult = ref(null)
 const logMessages = ref([])
 const provisionedAudit = ref(null)
+const showCustomersPreview = ref(false)
 
 const allReady = computed(() => checkResult.value?.all_ready || false)
 const missingCount = computed(() => checkResult.value?.missing_count || 0)
+const sampleCustomers = computed(() => checkResult.value?.sample_customers || [])
+
+function useExamplePrompt(example) {
+  prereqPrompt.value = example
+  applyPromptAndCheck()
+}
+
+async function applyPromptAndCheck() {
+  if (!prereqPrompt.value || !prereqPrompt.value.trim()) {
+    extractedSummary.value = ''
+    await runCheck()
+    return
+  }
+
+  isChecking.value = true
+  try {
+    const parsed = await api.parsePrerequisites(prereqPrompt.value)
+    
+    if (parsed.target_customers) {
+      targetCustomers.value = parsed.target_customers
+    }
+    if (parsed.target_users) {
+      targetUsers.value = parsed.target_users
+    }
+    if (parsed.target_items) {
+      targetItems.value = parsed.target_items
+    }
+    if (parsed.require_address) {
+      requireAddress.value = true
+    }
+    if (parsed.require_phone) {
+      requirePhone.value = true
+    }
+    if (parsed.scenario) {
+      selectedScenario.value = parsed.scenario
+    }
+
+    const items = []
+    if (parsed.target_customers) items.push(`${parsed.target_customers} Customers`)
+    if (parsed.require_address) items.push('Address')
+    if (parsed.require_phone) items.push('Phone Number')
+    if (parsed.target_users) items.push(`${parsed.target_users} Users`)
+    if (parsed.target_items) items.push(`${parsed.target_items} Items`)
+    if (parsed.scenario) items.push(`Scenario: ${parsed.scenario}`)
+    extractedSummary.value = items.join(' • ')
+
+    await runCheck()
+  } catch (err) {
+    console.error('Failed to parse prompt:', err)
+    await runCheck()
+  } finally {
+    isChecking.value = false
+  }
+}
 
 async function runCheck() {
   isChecking.value = true
@@ -66,7 +134,8 @@ async function runCheck() {
       targetCustomers.value,
       targetItems.value,
       requireAddress.value,
-      requirePhone.value
+      requirePhone.value,
+      prereqPrompt.value
     )
     checkResult.value = res
   } catch (err) {
@@ -101,7 +170,8 @@ async function runProvision() {
       targetCustomers.value,
       targetItems.value,
       requireAddress.value,
-      requirePhone.value
+      requirePhone.value,
+      prereqPrompt.value
     )
 
     if (res.action_details) {
@@ -171,7 +241,7 @@ onMounted(() => {
       <div class="phc-left">
         <h2 class="phc-title">Test Prerequisites & Data Seeding</h2>
         <p class="phc-subtitle">
-          Configure required users, customers, addresses, and catalog items. PerfProof validates existing records and provisions missing prerequisites.
+          Inspect system prerequisites, generate virtual test users, and seed master catalogs.
         </p>
       </div>
 
@@ -195,6 +265,51 @@ onMounted(() => {
         >
           <Trash2 :size="14" />
           <span>Purge Test Data</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Prerequisites Input Prompt Box -->
+    <div class="ui-card prompt-input-card">
+      <div class="pic-head">
+        <label class="pic-label">
+          <Sparkles :size="15" class="text-brand" />
+          <span>Prompt: What prerequisites do you need for this test?</span>
+        </label>
+        <span v-if="extractedSummary" class="extracted-pill">
+          ✓ Extracted: {{ extractedSummary }}
+        </span>
+      </div>
+
+      <div class="pic-input-row">
+        <input
+          v-model="prereqPrompt"
+          type="text"
+          class="pic-input"
+          placeholder="e.g. i want 30 customer detail along with the address and phone nummber to be set for those customer"
+          @keydown.enter="applyPromptAndCheck"
+        />
+        <button
+          type="button"
+          class="btn-brand"
+          :disabled="isChecking"
+          @click="applyPromptAndCheck"
+        >
+          <Search :size="14" />
+          <span>{{ isChecking ? 'Checking System...' : 'Check System for Prerequisites' }}</span>
+        </button>
+      </div>
+
+      <div class="pic-examples-row">
+        <span class="examples-tag">Quick Examples:</span>
+        <button
+          v-for="(ex, idx) in promptExamples"
+          :key="idx"
+          type="button"
+          class="example-pill-btn"
+          @click="useExamplePrompt(ex)"
+        >
+          {{ ex }}
         </button>
       </div>
     </div>
@@ -335,6 +450,15 @@ onMounted(() => {
           <h3 class="psc-title">Prerequisites Successfully Provisioned</h3>
           <p class="psc-subtitle">Here is what PerfProof created and verified in the system for your test:</p>
         </div>
+
+        <button
+          type="button"
+          class="btn-ghost-sm"
+          @click="showCustomersPreview = !showCustomersPreview"
+        >
+          <component :is="showCustomersPreview ? EyeOff : Eye" :size="14" />
+          <span>{{ showCustomersPreview ? 'Hide Customer Table' : 'Preview Customer Table' }}</span>
+        </button>
       </div>
 
       <div class="psc-items-list">
@@ -342,6 +466,28 @@ onMounted(() => {
           <Check :size="16" class="text-success" />
           <span>{{ item }}</span>
         </div>
+      </div>
+
+      <!-- Optional Customer Details Preview Table -->
+      <div v-if="showCustomersPreview && sampleCustomers.length" class="customer-preview-table-wrap">
+        <table class="cust-table">
+          <thead>
+            <tr>
+              <th>Customer Name</th>
+              <th>Primary Billing Address</th>
+              <th>Phone Number</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="c in sampleCustomers" :key="c.name">
+              <td class="font-mono text-bold">{{ c.name }}</td>
+              <td>{{ c.address }}</td>
+              <td class="font-mono">{{ c.phone }}</td>
+              <td><span class="badge-ready">✓ Ready</span></td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <div class="psc-footer">
@@ -502,6 +648,121 @@ onMounted(() => {
 .text-danger:hover {
   background-color: #fef2f2 !important;
   border-color: #fca5a5 !important;
+}
+
+/* Prompt Input Card */
+.prompt-input-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.pic-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.pic-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.extracted-pill {
+  font-size: 12px;
+  font-weight: 600;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.pic-input-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.pic-input {
+  flex: 1;
+  height: 42px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  outline: none;
+  background: #f8fafc;
+  transition: all 0.15s ease;
+}
+
+.pic-input:focus {
+  background: #ffffff;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.btn-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  height: 42px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.btn-brand:hover {
+  background: #1d4ed8;
+}
+
+.pic-examples-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.examples-tag {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.example-pill-btn {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.example-pill-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
 }
 
 /* Params Card */
@@ -706,6 +967,37 @@ onMounted(() => {
   font-size: 13px;
   color: #1e293b;
   font-weight: 500;
+}
+
+.customer-preview-table-wrap {
+  margin-bottom: 14px;
+  overflow-x: auto;
+  background: #ffffff;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+}
+
+.cust-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.cust-table th {
+  text-align: left;
+  padding: 8px 12px;
+  background: #f8fafc;
+  color: #64748b;
+  font-weight: 700;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.cust-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
 }
 
 .psc-footer {
@@ -1042,10 +1334,35 @@ onMounted(() => {
   color: #0f172a;
 }
 
+.btn-ghost-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #bbf7d0;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #166534;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-ghost-sm:hover {
+  background: #f0fdf4;
+}
+
 .text-success {
   color: #16a34a;
 }
 .text-warning {
   color: #d97706;
+}
+.text-brand {
+  color: #2563eb;
+}
+.text-bold {
+  font-weight: 700;
 }
 </style>

@@ -1,6 +1,7 @@
 """Frappe API methods for Load Testing System Prerequisites & Test Data Provisioning."""
 
 import json
+import re
 import frappe
 from frappe import _
 from frappe.utils.password import update_password
@@ -31,6 +32,56 @@ def _safe_bool(val, default=True):
     return default
 
 
+def parse_prerequisites_prompt(prompt: str) -> dict:
+    """Parse natural language prompt to extract scenario, users, customers, address, phone, and items."""
+    p = (prompt or "").lower().strip()
+    if not p:
+        return {}
+
+    # 1. Customers (e.g. "30 customer detail", "30 customers", "30 accounts")
+    cust_match = re.search(r"(\d+)\s*(?:test\s*)?customers?", p)
+    target_customers = int(cust_match.group(1)) if cust_match else None
+
+    # 2. Users (e.g. "100 users", "100 virtual users", "100 vus", "scale 100")
+    user_match = re.search(r"(\d+)\s*(?:virtual\s*|concurrent\s*)?(?:users?|vus?|threads?)", p)
+    target_users = int(user_match.group(1)) if user_match else None
+
+    # 3. Items (e.g. "5 items", "10 products")
+    item_match = re.search(r"(\d+)\s*(?:test\s*)?(?:sales\s*)?(?:items?|products?|skus?)", p)
+    target_items = int(item_match.group(1)) if item_match else None
+
+    # 4. Address & Phone (e.g. "address and phone nummber", "with address")
+    has_address = bool(re.search(r"address|location|street", p))
+    has_phone = bool(re.search(r"phone|mobile|contact|num+ber|tel", p))
+
+    # 5. Scenario
+    scenario = None
+    if "invoice" in p or "billing" in p:
+        scenario = "Sales Invoice"
+    elif "purchase" in p or "supplier" in p:
+        scenario = "Purchase Order"
+    elif "rest" in p or "api" in p or "benchmark" in p:
+        scenario = "REST API"
+    elif "sales order" in p or "order" in p:
+        scenario = "Sales Order"
+
+    return {
+        "prompt": prompt,
+        "target_customers": target_customers,
+        "target_users": target_users,
+        "target_items": target_items,
+        "require_address": has_address,
+        "require_phone": has_phone,
+        "scenario": scenario
+    }
+
+
+@frappe.whitelist()
+def parse_prerequisites(prompt: str = "") -> dict:
+    """Whitelisted endpoint to parse natural language prerequisite prompt."""
+    return parse_prerequisites_prompt(prompt)
+
+
 @frappe.whitelist()
 def check_prerequisites(
     scenario: str = "Sales Order",
@@ -39,11 +90,28 @@ def check_prerequisites(
     target_customers: int | str = None,
     target_items: int | str = None,
     require_address: int | str | bool = 1,
-    require_phone: int | str | bool = 1
+    require_phone: int | str | bool = 1,
+    prompt: str = None
 ) -> dict:
     """Inspect system prerequisites for load testing a given workflow with target concurrent users and entities."""
+    parsed_prompt = None
+    if prompt and prompt.strip():
+        parsed_prompt = parse_prerequisites_prompt(prompt)
+        if parsed_prompt.get("scenario"):
+            scenario = parsed_prompt["scenario"]
+        if parsed_prompt.get("target_users"):
+            target_users = parsed_prompt["target_users"]
+        if parsed_prompt.get("target_customers") is not None:
+            target_customers = parsed_prompt["target_customers"]
+        if parsed_prompt.get("target_items") is not None:
+            target_items = parsed_prompt["target_items"]
+        if parsed_prompt.get("require_address"):
+            require_address = True
+        if parsed_prompt.get("require_phone"):
+            require_phone = True
+
     target_users = _safe_int(target_users, 100)
-    target_customers = _safe_int(target_customers, min(10, max(5, target_users // 10)))
+    target_customers = _safe_int(target_customers, 30 if parsed_prompt and parsed_prompt.get("target_customers") else min(10, max(5, target_users // 10)))
     target_items = _safe_int(target_items, 5)
     require_address = _safe_bool(require_address, True)
     require_phone = _safe_bool(require_phone, True)
@@ -191,6 +259,17 @@ def check_prerequisites(
     all_ready = all(c["status"] == "ready" for c in checks if c["id"] in ["users", "company", "customers", "items"])
     missing_count = sum(1 for c in checks if c["status"] == "missing")
 
+    # Sample preview of created customers
+    sample_customers = []
+    for c_name in perf_cust_names[:10]:
+        addr = frappe.db.get_value("Address", {"address_title": c_name}, ["address_line1", "city", "phone"], as_dict=True)
+        ct = frappe.db.get_value("Contact", {"email_id": f"contact.{c_name.replace(TEST_CUSTOMER_PREFIX, '')}@perfproof.test"}, ["phone", "mobile_no"], as_dict=True)
+        sample_customers.append({
+            "name": c_name,
+            "address": f"{addr.address_line1}, {addr.city}" if addr else "Address linked",
+            "phone": ct.mobile_no if ct and ct.mobile_no else (addr.phone if addr and addr.phone else "+91 98200 XXXXX")
+        })
+
     return {
         "scenario": scenario,
         "target_users": target_users,
@@ -198,6 +277,7 @@ def check_prerequisites(
         "target_items": target_items,
         "require_address": require_address,
         "require_phone": require_phone,
+        "parsed_prompt": parsed_prompt,
         "all_ready": all_ready,
         "missing_count": missing_count,
         "summary": (
@@ -206,6 +286,7 @@ def check_prerequisites(
             f"{missing_count} prerequisite(s) need provisioning before running {target_users}-user test."
         ),
         "checks": checks,
+        "sample_customers": sample_customers,
         "stats": {
             "test_users": existing_perf_users,
             "total_users": total_system_users,
@@ -224,11 +305,28 @@ def provision_prerequisites(
     target_customers: int | str = None,
     target_items: int | str = None,
     create_address: int | str | bool = 1,
-    create_phone: int | str | bool = 1
+    create_phone: int | str | bool = 1,
+    prompt: str = None
 ) -> dict:
     """Automatically create all missing prerequisites (users, customers with address & phone, items, prices)."""
+    parsed_prompt = None
+    if prompt and prompt.strip():
+        parsed_prompt = parse_prerequisites_prompt(prompt)
+        if parsed_prompt.get("scenario"):
+            scenario = parsed_prompt["scenario"]
+        if parsed_prompt.get("target_users"):
+            target_users = parsed_prompt["target_users"]
+        if parsed_prompt.get("target_customers") is not None:
+            target_customers = parsed_prompt["target_customers"]
+        if parsed_prompt.get("target_items") is not None:
+            target_items = parsed_prompt["target_items"]
+        if parsed_prompt.get("require_address"):
+            create_address = True
+        if parsed_prompt.get("require_phone"):
+            create_phone = True
+
     target_users = _safe_int(target_users, 100)
-    target_customers = _safe_int(target_customers, min(10, max(5, target_users // 10)))
+    target_customers = _safe_int(target_customers, 30 if parsed_prompt and parsed_prompt.get("target_customers") else min(10, max(5, target_users // 10)))
     target_items = _safe_int(target_items, 5)
     create_address = _safe_bool(create_address, True)
     create_phone = _safe_bool(create_phone, True)
@@ -322,6 +420,10 @@ def provision_prerequisites(
             except Exception as e:
                 frappe.log_error(title=f"Failed to create test customer {c_name}", message=str(e))
 
+        phone_num = f"+91 98200 {i*111:05d}"
+        addr_doc = None
+        contact_doc = None
+
         # Ensure Address is created and linked if requested
         if create_address:
             has_addr = frappe.db.get_value("Dynamic Link", {"link_doctype": "Customer", "link_name": c_name, "parenttype": "Address"}, "parent")
@@ -336,13 +438,14 @@ def provision_prerequisites(
                         "state": "Maharashtra",
                         "country": "India",
                         "pincode": f"4000{i:02d}",
-                        "phone": f"+91 98200 {i*111:05d}",
+                        "phone": phone_num,
                         "email_id": f"billing.{i:02d}@perfproof.test",
                         "is_primary_address": 1,
                         "is_shipping_address": 1,
                         "links": [{"link_doctype": "Customer", "link_name": c_name}]
                     })
                     addr.insert(ignore_permissions=True)
+                    addr_doc = addr
                     created_addresses += 1
                 except Exception as e:
                     frappe.log_error(title=f"Failed to create address for {c_name}", message=str(e))
@@ -356,16 +459,28 @@ def provision_prerequisites(
                         "doctype": "Contact",
                         "first_name": "Operations",
                         "last_name": f"Manager {i:02d}",
-                        "phone": f"+91 98200 {i*111:05d}",
-                        "mobile_no": f"+91 98200 {i*111:05d}",
+                        "phone": phone_num,
+                        "mobile_no": phone_num,
                         "email_id": f"contact.{i:02d}@perfproof.test",
                         "is_primary_contact": 1,
                         "links": [{"link_doctype": "Customer", "link_name": c_name}]
                     })
                     ct.insert(ignore_permissions=True)
+                    contact_doc = ct
                     created_contacts += 1
                 except Exception as e:
                     frappe.log_error(title=f"Failed to create contact for {c_name}", message=str(e))
+
+        # Update customer primary references & mobile_no for instant visibility
+        try:
+            update_fields = {"mobile_no": phone_num}
+            if addr_doc:
+                update_fields["customer_primary_address"] = addr_doc.name
+            if contact_doc:
+                update_fields["customer_primary_contact"] = contact_doc.name
+            frappe.db.set_value("Customer", c_name, update_fields)
+        except Exception:
+            pass
 
     frappe.db.commit()
 
@@ -426,15 +541,21 @@ def provision_prerequisites(
 
     action_details = []
     if created_users > 0:
-        action_details.append(f"Created {created_users} virtual users (perfproof_user_001..{target_users:03d})")
+        action_details.append(f"Created {created_users} Virtual Users (perfproof_user_001..{target_users:03d}) with roles and API keys")
+    else:
+        action_details.append(f"Verified {target_users} Virtual Users ready in system")
+
     if created_customers > 0:
-        action_details.append(f"Created {created_customers} customer accounts ({TEST_CUSTOMER_PREFIX}01..{target_customers:02d})")
+        action_details.append(f"Created {created_customers} Customer Accounts ({TEST_CUSTOMER_PREFIX}01..{target_customers:02d})")
+    else:
+        action_details.append(f"Verified {target_customers} Customers ready in system")
+
     if created_addresses > 0:
-        action_details.append(f"Created {created_addresses} primary billing/shipping addresses")
+        action_details.append(f"Created {created_addresses} Primary Billing/Shipping Addresses linked to customers")
     if created_contacts > 0:
-        action_details.append(f"Created {created_contacts} contacts with phone numbers")
+        action_details.append(f"Created {created_contacts} Contacts with Primary Phone Numbers (+91 98200 XXXXX) linked to customers")
     if created_items > 0:
-        action_details.append(f"Created {created_items} sales items with Standard Selling prices")
+        action_details.append(f"Created {created_items} Sales Items with Standard Selling prices")
 
     return {
         "success": True,
