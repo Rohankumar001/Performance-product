@@ -76,13 +76,13 @@ def parse_prerequisites_prompt(prompt: str) -> dict:
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def parse_prerequisites(prompt: str = "") -> dict:
     """Whitelisted endpoint to parse natural language prerequisite prompt."""
     return parse_prerequisites_prompt(prompt)
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def check_prerequisites(
     scenario: str = "Sales Order",
     target_users: int | str = 100,
@@ -297,7 +297,7 @@ def check_prerequisites(
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def provision_prerequisites(
     scenario: str = "Sales Order",
     target_users: int | str = 100,
@@ -577,7 +577,7 @@ def provision_prerequisites(
     }
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def cleanup_prerequisites(connection_name: str = None) -> dict:
     """Safely purge all synthetic PerfProof test users, customers, linked addresses, contacts, and items."""
     deleted_users = 0

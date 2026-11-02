@@ -26,8 +26,8 @@ import {
 const router = useRouter()
 
 // Prompt Input State
-const prereqPrompt = ref('')
-const extractedSummary = ref('')
+const prereqPrompt = ref('i want 30 customer detail along with the address and phone nummber to be set for those customer')
+const extractedSummary = ref('30 Customers • Address • Phone Number')
 const promptExamples = [
   'i want 30 customer detail along with the address and phone nummber to be set for those customer',
   '100 users for Sales Order with 30 customers, address and phone',
@@ -71,6 +71,36 @@ const allReady = computed(() => checkResult.value?.all_ready || false)
 const missingCount = computed(() => checkResult.value?.missing_count || 0)
 const sampleCustomers = computed(() => checkResult.value?.sample_customers || [])
 
+function parsePromptClient(text) {
+  const p = (text || '').toLowerCase().trim()
+  const custMatch = p.match(/(\d+)\s*(?:test\s*)?customers?/)
+  const targetCustomers = custMatch ? parseInt(custMatch[1], 10) : null
+
+  const userMatch = p.match(/(\d+)\s*(?:virtual\s*|concurrent\s*)?(?:users?|vus?|threads?)/)
+  const targetUsers = userMatch ? parseInt(userMatch[1], 10) : null
+
+  const itemMatch = p.match(/(\d+)\s*(?:test\s*)?(?:sales\s*)?(?:items?|products?|skus?)/)
+  const targetItems = itemMatch ? parseInt(itemMatch[1], 10) : null
+
+  const hasAddress = /address|location|street/.test(p)
+  const hasPhone = /phone|mobile|contact|num+ber|tel/.test(p)
+
+  let scenario = null
+  if (/invoice|billing/.test(p)) scenario = 'Sales Invoice'
+  else if (/purchase|supplier/.test(p)) scenario = 'Purchase Order'
+  else if (/rest|api|benchmark/.test(p)) scenario = 'REST API'
+  else if (/sales order|order/.test(p)) scenario = 'Sales Order'
+
+  return {
+    target_customers: targetCustomers,
+    target_users: targetUsers,
+    target_items: targetItems,
+    require_address: hasAddress,
+    require_phone: hasPhone,
+    scenario
+  }
+}
+
 function useExamplePrompt(example) {
   prereqPrompt.value = example
   applyPromptAndCheck()
@@ -78,47 +108,49 @@ function useExamplePrompt(example) {
 
 async function applyPromptAndCheck() {
   if (!prereqPrompt.value || !prereqPrompt.value.trim()) {
-    extractedSummary.value = ''
-    await runCheck()
-    return
+    prereqPrompt.value = 'i want 30 customer detail along with the address and phone nummber to be set for those customer'
   }
 
   isChecking.value = true
   try {
-    const parsed = await api.parsePrerequisites(prereqPrompt.value)
-    
-    if (parsed.target_customers) {
-      targetCustomers.value = parsed.target_customers
-    }
-    if (parsed.target_users) {
-      targetUsers.value = parsed.target_users
-    }
-    if (parsed.target_items) {
-      targetItems.value = parsed.target_items
-    }
-    if (parsed.require_address) {
-      requireAddress.value = true
-    }
-    if (parsed.require_phone) {
-      requirePhone.value = true
-    }
-    if (parsed.scenario) {
-      selectedScenario.value = parsed.scenario
-    }
+    // 1. Client-side instant extraction
+    const clientParsed = parsePromptClient(prereqPrompt.value)
+    if (clientParsed.target_customers) targetCustomers.value = clientParsed.target_customers
+    if (clientParsed.target_users) targetUsers.value = clientParsed.target_users
+    if (clientParsed.target_items) targetItems.value = clientParsed.target_items
+    if (clientParsed.require_address) requireAddress.value = true
+    if (clientParsed.require_phone) requirePhone.value = true
+    if (clientParsed.scenario) selectedScenario.value = clientParsed.scenario
+
+    // 2. Server-side check
+    const res = await api.checkPrerequisites(
+      selectedScenario.value,
+      targetUsers.value,
+      null,
+      targetCustomers.value,
+      targetItems.value,
+      requireAddress.value,
+      requirePhone.value,
+      prereqPrompt.value
+    )
+    checkResult.value = res
+
+    if (res.target_customers) targetCustomers.value = res.target_customers
+    if (res.target_users) targetUsers.value = res.target_users
+    if (res.target_items) targetItems.value = res.target_items
+    if (res.require_address !== undefined) requireAddress.value = res.require_address
+    if (res.require_phone !== undefined) requirePhone.value = res.require_phone
 
     const items = []
-    if (parsed.target_customers) items.push(`${parsed.target_customers} Customers`)
-    if (parsed.require_address) items.push('Address')
-    if (parsed.require_phone) items.push('Phone Number')
-    if (parsed.target_users) items.push(`${parsed.target_users} Users`)
-    if (parsed.target_items) items.push(`${parsed.target_items} Items`)
-    if (parsed.scenario) items.push(`Scenario: ${parsed.scenario}`)
+    items.push(`${targetCustomers.value} Customers`)
+    if (requireAddress.value) items.push('Address')
+    if (requirePhone.value) items.push('Phone Number')
+    items.push(`${targetUsers.value} Users`)
+    items.push(`${targetItems.value} Items`)
     extractedSummary.value = items.join(' • ')
-
-    await runCheck()
   } catch (err) {
-    console.error('Failed to parse prompt:', err)
-    await runCheck()
+    console.error('Failed to inspect prerequisites:', err)
+    alert(err.message || 'Failed to inspect prerequisites')
   } finally {
     isChecking.value = false
   }
@@ -230,7 +262,7 @@ function proceedToLoadTest() {
 }
 
 onMounted(() => {
-  runCheck()
+  applyPromptAndCheck()
 })
 </script>
 
@@ -295,7 +327,8 @@ onMounted(() => {
           :disabled="isChecking"
           @click="applyPromptAndCheck"
         >
-          <Search :size="14" />
+          <RefreshCw v-if="isChecking" :size="14" class="animate-spin" />
+          <Search v-else :size="14" />
           <span>{{ isChecking ? 'Checking System...' : 'Check System for Prerequisites' }}</span>
         </button>
       </div>
