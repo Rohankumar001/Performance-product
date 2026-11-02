@@ -180,7 +180,12 @@ def check_prerequisites(
     perf_customers = frappe.db.count("Customer", {"customer_name": ["like", f"{TEST_CUSTOMER_PREFIX}%"]})
     
     # Inspect address and phone coverage
-    perf_cust_names = frappe.db.get_all("Customer", filters={"customer_name": ["like", f"{TEST_CUSTOMER_PREFIX}%"]}, pluck="name")
+    perf_cust_names = frappe.db.get_all(
+        "Customer",
+        filters={"customer_name": ["like", f"{TEST_CUSTOMER_PREFIX}%"]},
+        pluck="name",
+        order_by="name asc"
+    )
     addr_count = 0
     phone_count = 0
     if perf_cust_names:
@@ -649,74 +654,31 @@ def validate_and_provision(
 @frappe.whitelist(allow_guest=True)
 def cleanup_prerequisites(connection_name: str = None) -> dict:
     """Safely purge all synthetic PerfProof test users, customers, linked addresses, contacts, and items."""
-    deleted_users = 0
-    deleted_customers = 0
-    deleted_addresses = 0
-    deleted_contacts = 0
-    deleted_items = 0
+    # 1. Count synthetic records before deletion
+    deleted_users = frappe.db.count("User", {"email": ["like", f"{TEST_USER_PREFIX}%"]})
+    deleted_customers = frappe.db.count("Customer", {"customer_name": ["like", f"{TEST_CUSTOMER_PREFIX}%"]})
+    deleted_addresses = frappe.db.count("Address", {"address_title": ["like", f"{TEST_CUSTOMER_PREFIX}%"]})
+    deleted_contacts = frappe.db.count("Contact", {"name": ["like", f"%{TEST_CUSTOMER_PREFIX}%"]})
+    deleted_items = frappe.db.count("Item", {"item_code": ["like", f"{TEST_ITEM_PREFIX}%"]})
 
-    # 1. Clean up contacts and addresses linked to test customers
+    # 2. Fast atomic batch cleanup of child links and synthetic entities
     test_cust_names = frappe.db.get_all("Customer", filters={"customer_name": ["like", f"{TEST_CUSTOMER_PREFIX}%"]}, pluck="name")
     if test_cust_names:
-        addrs = frappe.db.get_all("Dynamic Link", filters={"link_doctype": "Customer", "link_name": ["in", test_cust_names], "parenttype": "Address"}, pluck="parent")
-        for a in set(addrs):
-            try:
-                frappe.delete_doc("Address", a, force=True, ignore_permissions=True)
-                deleted_addresses += 1
-            except Exception:
-                pass
+        frappe.db.delete("Dynamic Link", {"link_doctype": "Customer", "link_name": ["in", test_cust_names]})
 
-        contacts = frappe.db.get_all("Dynamic Link", filters={"link_doctype": "Customer", "link_name": ["in", test_cust_names], "parenttype": "Contact"}, pluck="parent")
-        for ct in set(contacts):
-            try:
-                frappe.delete_doc("Contact", ct, force=True, ignore_permissions=True)
-                deleted_contacts += 1
-            except Exception:
-                pass
+    frappe.db.delete("Address", {"address_title": ["like", f"{TEST_CUSTOMER_PREFIX}%"]})
+    frappe.db.delete("Contact Phone", {"phone": ["like", "+91 98200 %"]})
+    frappe.db.delete("Contact Email", {"email_id": ["like", f"%{TEST_USER_DOMAIN}"]})
+    frappe.db.delete("Contact Email", {"email_id": ["like", "%@perfproof.test"]})
+    frappe.db.delete("Contact", {"name": ["like", f"%{TEST_CUSTOMER_PREFIX}%"]})
+    frappe.db.delete("Customer", {"customer_name": ["like", f"{TEST_CUSTOMER_PREFIX}%"]})
 
-    # Clean up any leftover test contacts or emails by domain
-    try:
-        frappe.db.delete("Contact Email", {"email_id": ["like", f"%{TEST_USER_DOMAIN}"]})
-        frappe.db.delete("Contact Email", {"email_id": ["like", f"%@perfproof.test"]})
-    except Exception:
-        pass
+    # 3. Clean up virtual users
+    frappe.db.delete("User", {"email": ["like", f"{TEST_USER_PREFIX}%"]})
 
-    # 2. Delete test users
-    users = frappe.db.get_all(
-        "User",
-        filters={"email": ["like", f"{TEST_USER_PREFIX}%"]},
-        pluck="name"
-    )
-    for u in users:
-        try:
-            frappe.delete_doc("User", u, force=True, ignore_permissions=True)
-            deleted_users += 1
-        except Exception:
-            pass
-
-    # 3. Delete test customers
-    for c in test_cust_names:
-        try:
-            frappe.delete_doc("Customer", c, force=True, ignore_permissions=True)
-            deleted_customers += 1
-        except Exception:
-            pass
-
-    # 4. Delete test items & their prices
-    items = frappe.db.get_all(
-        "Item",
-        filters={"item_code": ["like", f"{TEST_ITEM_PREFIX}%"]},
-        pluck="name"
-    )
-    for it in items:
-        try:
-            prices = frappe.db.get_all("Item Price", filters={"item_code": it}, pluck="name")
-            for p in prices:
-                frappe.delete_doc("Item Price", p, force=True, ignore_permissions=True)
-            frappe.delete_doc("Item", it, force=True, ignore_permissions=True)
-            deleted_items += 1
-        except Exception:
-            pass
+    # 4. Clean up items and prices
+    frappe.db.delete("Item Price", {"item_code": ["like", f"{TEST_ITEM_PREFIX}%"]})
+    frappe.db.delete("Item", {"item_code": ["like", f"{TEST_ITEM_PREFIX}%"]})
 
     frappe.db.commit()
 
