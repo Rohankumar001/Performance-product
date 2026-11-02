@@ -311,7 +311,7 @@ onMounted(() => {
               @click="selectMode('Local')"
             >
               <Folder :size="14" />
-              <span>Option 2: Local Bench</span>
+              <span>Local Bench</span>
             </button>
             <button
               type="button"
@@ -320,7 +320,7 @@ onMounted(() => {
               @click="selectMode('Remote + Git')"
             >
               <GitBranch :size="14" />
-              <span>Option 1: Git Repo</span>
+              <span>Remote Git Repo</span>
             </button>
           </div>
         </div>

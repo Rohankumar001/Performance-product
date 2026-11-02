@@ -92,37 +92,45 @@ function handleDownloadPDF() {
 .reports-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+  max-width: 1100px;
+  margin: 0 auto;
 }
 
 .verdict-banner {
   border-left: 4px solid #16a34a;
+  background: #ffffff;
+  padding: 24px;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .conditions-box {
   background-color: #fefce8;
   border: 1px solid #fef08a;
-  border-radius: 6px;
-  padding: 12px;
-  margin: 14px 0;
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin: 18px 0;
 }
 
 .report-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .report-table th {
-  padding: 8px 6px;
-  font-weight: 600;
+  padding: 10px 12px;
+  font-weight: 700;
+  font-size: 11.5px;
   color: #64748b;
   border-bottom: 1px solid #e2e8f0;
   text-align: left;
+  letter-spacing: 0.04em;
 }
 
 .report-table td {
-  padding: 8px 6px;
-  border-bottom: 1px solid #f8fafc;
+  padding: 11px 12px;
+  border-bottom: 1px solid #f1f5f9;
 }
 </style>
