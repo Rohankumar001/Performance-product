@@ -6,7 +6,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 import psutil
 import requests
@@ -164,6 +164,8 @@ class LoadTestExecutionManager:
                     # JMeter Think Time / Timer
                     if self.think_time_sec > 0:
                         time.sleep(self.think_time_sec)
+        except Exception as e:
+            frappe.logger("perfproof").error(f"Error in virtual user {vu_id}: {e}")
         finally:
             with self._lock:
                 self.active_vus = max(0, self.active_vus - 1)
@@ -212,6 +214,11 @@ class LoadTestExecutionManager:
             if method == "POST":
                 try:
                     json_data = json.loads(payload_str)
+                    if isinstance(json_data, dict) and "Sales Order" in url:
+                        if not json_data.get("items"):
+                            json_data["items"] = [{"item_code": "PERF-ITEM-01", "qty": 1, "rate": 100.0}]
+                        if not json_data.get("delivery_date"):
+                            json_data["delivery_date"] = (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d")
                     res = session.post(url, json=json_data, headers=req_headers, timeout=15)
                 except json.JSONDecodeError:
                     res = session.post(url, data=payload_str, headers=req_headers, timeout=15)

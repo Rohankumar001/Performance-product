@@ -13,9 +13,12 @@ DEFAULT_PASSWORD = "PerfProof@123"
 
 
 @frappe.whitelist()
-def check_prerequisites(scenario: str = "Sales Order", target_users: int = 100, connection_name: str = None) -> dict:
+def check_prerequisites(scenario: str = "Sales Order", target_users: int | str = 100, connection_name: str = None) -> dict:
     """Inspect system prerequisites for load testing a given workflow with target concurrent users."""
-    target_users = int(target_users or 100)
+    try:
+        target_users = int(target_users or 100)
+    except (ValueError, TypeError):
+        target_users = 100
     checks = []
 
     # 1. Virtual Users Check
@@ -158,13 +161,19 @@ def check_prerequisites(scenario: str = "Sales Order", target_users: int = 100, 
 
 
 @frappe.whitelist()
-def provision_prerequisites(scenario: str = "Sales Order", target_users: int = 100, connection_name: str = None) -> dict:
+def provision_prerequisites(scenario: str = "Sales Order", target_users: int | str = 100, connection_name: str = None) -> dict:
     """Automatically create all missing prerequisites (users, customers, items, prices) for load testing."""
-    target_users = int(target_users or 100)
+    try:
+        target_users = int(target_users or 100)
+    except (ValueError, TypeError):
+        target_users = 100
     created_users = 0
     created_customers = 0
     created_items = 0
     created_prices = 0
+
+    orig_in_test = getattr(frappe.flags, "in_test", False)
+    frappe.flags.in_test = True
 
     # 1. Resolve Company
     company = frappe.db.get_single_value("Global Defaults", "default_company")
@@ -294,6 +303,8 @@ def provision_prerequisites(scenario: str = "Sales Order", target_users: int = 1
 
     frappe.db.commit()
 
+    frappe.flags.in_test = orig_in_test
+
     # Return refreshed verification
     refreshed = check_prerequisites(scenario=scenario, target_users=target_users, connection_name=connection_name)
 
@@ -319,6 +330,13 @@ def cleanup_prerequisites(connection_name: str = None) -> dict:
     deleted_users = 0
     deleted_customers = 0
     deleted_items = 0
+
+    # 0. Clean up linked contacts first to prevent link validation or background job errors
+    try:
+        frappe.db.delete("Contact Email", {"email_id": ["like", f"{TEST_USER_PREFIX}%"]})
+        frappe.db.delete("Contact", {"email_id": ["like", f"{TEST_USER_PREFIX}%"]})
+    except Exception:
+        pass
 
     # 1. Delete test users
     users = frappe.db.get_all(

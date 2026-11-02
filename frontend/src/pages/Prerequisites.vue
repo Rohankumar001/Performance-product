@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/api'
+import { setHeader } from '@/headerState'
 import {
   Users,
   CheckCircle2,
@@ -41,6 +42,7 @@ const missingCount = computed(() => checkResult.value?.missing_count || 0)
 
 async function runCheck() {
   isChecking.value = true
+  updateHeader()
   try {
     const res = await api.checkPrerequisites(selectedScenario.value, targetUsers.value)
     checkResult.value = res
@@ -48,6 +50,7 @@ async function runCheck() {
     alert(err.message || 'Failed to inspect prerequisites')
   } finally {
     isChecking.value = false
+    updateHeader()
   }
 }
 
@@ -110,7 +113,34 @@ function proceedToLoadTest() {
   })
 }
 
+function updateHeader() {
+  setHeader({
+    breadcrumb: 'Setup / Test Prerequisites',
+    title: 'Test Prerequisites & Data Seeding',
+    pill: allReady.value
+      ? { text: 'System Ready', type: 'ok', dot: true }
+      : { text: `Deficit · ${missingCount.value} items`, type: 'bad', dot: true },
+    actions: [
+      {
+        id: 'inspect-prereq',
+        label: isChecking.value ? 'Inspecting...' : 'Inspect Readiness',
+        icon: RefreshCw,
+        variant: 'secondary',
+        onClick: runCheck
+      },
+      {
+        id: 'proceed-load-test',
+        label: 'Continue to Test Plan',
+        rightIcon: ArrowRight,
+        variant: 'primary',
+        onClick: proceedToLoadTest
+      }
+    ]
+  })
+}
+
 onMounted(() => {
+  updateHeader()
   runCheck()
 })
 </script>
