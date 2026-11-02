@@ -5,7 +5,8 @@ from perfproof.api.prerequisites import (
     provision_prerequisites,
     cleanup_prerequisites,
     TEST_USER_PREFIX,
-    TEST_USER_DOMAIN
+    TEST_USER_DOMAIN,
+    TEST_CUSTOMER_PREFIX
 )
 
 
@@ -22,7 +23,7 @@ class TestPerfProofPrerequisites(unittest.TestCase):
 
     def test_check_prerequisites_structure(self):
         """Test that check_prerequisites returns valid status and checks array."""
-        res = check_prerequisites(scenario="Sales Order", target_users=50)
+        res = check_prerequisites(scenario="Sales Order", target_users=50, target_customers=10, target_items=5)
         self.assertIn("all_ready", res)
         self.assertIn("checks", res)
         self.assertIn("summary", res)
@@ -39,7 +40,7 @@ class TestPerfProofPrerequisites(unittest.TestCase):
     def test_provision_and_cleanup_prerequisites(self):
         """Test that provisioning creates virtual users, customers, items and cleanup purges them."""
         # Provision 5 users for testing
-        prov_res = provision_prerequisites(scenario="Sales Order", target_users=5)
+        prov_res = provision_prerequisites(scenario="Sales Order", target_users=5, target_customers=3, target_items=2)
         self.assertTrue(prov_res.get("success"))
 
         # Verify users exist in database
@@ -64,3 +65,27 @@ class TestPerfProofPrerequisites(unittest.TestCase):
             filters={"email": ["like", f"{TEST_USER_PREFIX}%"]}
         )
         self.assertEqual(len(remaining_users), 0)
+
+    def test_customer_address_and_phone_provisioning(self):
+        """Test provisioning customers with address and phone number details."""
+        prov_res = provision_prerequisites(
+            scenario="Sales Order",
+            target_users=2,
+            target_customers=3,
+            target_items=2,
+            create_address=1,
+            create_phone=1
+        )
+        self.assertTrue(prov_res.get("success"))
+        self.assertGreaterEqual(prov_res["created_counts"]["customers"], 2)
+        self.assertGreaterEqual(prov_res["created_counts"]["addresses"], 2)
+        self.assertGreaterEqual(prov_res["created_counts"]["contacts"], 2)
+
+        # Check check_prerequisites acknowledges customer readiness
+        chk = check_prerequisites(scenario="Sales Order", target_users=2, target_customers=3, target_items=2)
+        cust_check = next(c for c in chk["checks"] if c["id"] == "customers")
+        self.assertEqual(cust_check["status"], "ready")
+
+        # Cleanup
+        clean_res = cleanup_prerequisites()
+        self.assertTrue(clean_res.get("success"))

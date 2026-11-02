@@ -15,26 +15,43 @@ import {
   Layers,
   Trash2,
   Check,
-  AlertCircle
+  AlertCircle,
+  MapPin,
+  Phone
 } from 'lucide-vue-next'
 
 const router = useRouter()
 
+// 1. Target Workflow / Scenario
 const selectedScenario = ref('Sales Order')
 const scenarioOptions = [
   { label: 'Sales Order Concurrency Flow', value: 'Sales Order', desc: 'Requires Users, Roles, Company, Customers, and Sales Items' },
   { label: 'Sales Invoice Billing Run', value: 'Sales Invoice', desc: 'Requires Users, Accounts, Customers, and Tax Configuration' },
   { label: 'High-Concurrency REST API Benchmark', value: 'REST API', desc: 'Requires User Pool and Auth Keys for concurrent threads' },
+  { label: 'Purchase Order Flow', value: 'Purchase Order', desc: 'Requires Purchase Users, Suppliers, and Items' }
 ]
 
+// 2. Scale & Entity Inputs
 const targetUsers = ref(100)
 const userPresets = [20, 50, 100, 250, 500]
 
+const targetCustomers = ref(30)
+const customerPresets = [10, 20, 30, 50, 100]
+
+const targetItems = ref(5)
+const itemPresets = [5, 10, 20]
+
+// 3. Customer Details Checkboxes
+const requireAddress = ref(true)
+const requirePhone = ref(true)
+
+// Execution States
 const isChecking = ref(false)
 const isProvisioning = ref(false)
 const isCleaning = ref(false)
 const checkResult = ref(null)
 const logMessages = ref([])
+const provisionedAudit = ref(null)
 
 const allReady = computed(() => checkResult.value?.all_ready || false)
 const missingCount = computed(() => checkResult.value?.missing_count || 0)
@@ -42,7 +59,15 @@ const missingCount = computed(() => checkResult.value?.missing_count || 0)
 async function runCheck() {
   isChecking.value = true
   try {
-    const res = await api.checkPrerequisites(selectedScenario.value, targetUsers.value)
+    const res = await api.checkPrerequisites(
+      selectedScenario.value,
+      targetUsers.value,
+      null,
+      targetCustomers.value,
+      targetItems.value,
+      requireAddress.value,
+      requirePhone.value
+    )
     checkResult.value = res
   } catch (err) {
     alert(err.message || 'Failed to inspect prerequisites')
@@ -53,23 +78,46 @@ async function runCheck() {
 
 async function runProvision() {
   isProvisioning.value = true
+  provisionedAudit.value = null
   logMessages.value = [
-    `Initiating provisioning for scenario: "${selectedScenario.value}" (Scale: ${targetUsers.value} users)...`,
+    `Checking prerequisites for scenario: "${selectedScenario.value}"...`,
+    `Target: ${targetUsers.value} Users, ${targetCustomers.value} Customers, ${targetItems.value} Items...`,
     'Validating company and fiscal environment...',
     `Creating virtual user accounts (perfproof_user_001 to perfproof_user_${String(targetUsers.value).padStart(3, '0')})...`,
     'Assigning Sales User & Accounts User security roles...',
-    'Generating REST API access keys and standard credentials...',
-    'Provisioning multi-customer distribution pool...',
-    'Verifying item catalog and Standard Selling price list...',
+    'Generating REST API access keys and standard credentials (PerfProof@123)...',
+    `Provisioning ${targetCustomers.value} test customer master records...`,
+    requireAddress.value ? 'Creating and linking primary billing/shipping addresses...' : 'Skipping address creation...',
+    requirePhone.value ? 'Creating and linking primary contacts and phone numbers...' : 'Skipping phone creation...',
+    `Verifying ${targetItems.value} sales items with Standard Selling prices...`,
+    'Finalizing system verification...'
   ]
 
   try {
-    const res = await api.provisionPrerequisites(selectedScenario.value, targetUsers.value)
+    const res = await api.provisionPrerequisites(
+      selectedScenario.value,
+      targetUsers.value,
+      null,
+      targetCustomers.value,
+      targetItems.value,
+      requireAddress.value,
+      requirePhone.value
+    )
+
+    if (res.action_details) {
+      provisionedAudit.value = {
+        message: res.message,
+        details: res.action_details,
+        counts: res.created_counts
+      }
+    }
+
     if (res.refreshed_check) {
       checkResult.value = res.refreshed_check
     } else {
       await runCheck()
     }
+
     logMessages.value.push(
       `✓ ${res.message || 'Successfully provisioned all prerequisites.'}`
     )
@@ -82,7 +130,7 @@ async function runProvision() {
 }
 
 async function runCleanup() {
-  if (!confirm('Are you sure you want to clean up all synthetic PerfProof test users, customers, and items? Existing real data will not be touched.')) {
+  if (!confirm('Are you sure you want to clean up all synthetic PerfProof test users, customers, linked addresses, contacts, and items? Existing real business data will not be touched.')) {
     return
   }
 
@@ -90,6 +138,7 @@ async function runCleanup() {
   try {
     const res = await api.cleanupPrerequisites()
     alert(res.message || 'Cleanup completed.')
+    provisionedAudit.value = null
     await runCheck()
     logMessages.value.push(`✓ ${res.message || 'Test data purged.'}`)
   } catch (err) {
@@ -122,7 +171,7 @@ onMounted(() => {
       <div class="phc-left">
         <h2 class="phc-title">Test Prerequisites & Data Seeding</h2>
         <p class="phc-subtitle">
-          Ensure target ERPNext site has the exact users, roles, and master catalog records ready before launching concurrent load tests.
+          Configure required users, customers, addresses, and catalog items. PerfProof validates existing records and provisions missing prerequisites.
         </p>
       </div>
 
@@ -141,7 +190,7 @@ onMounted(() => {
           type="button"
           class="btn-white text-danger"
           :disabled="isCleaning"
-          title="Remove all synthetic test users and items"
+          title="Remove all synthetic test users, customers, and items"
           @click="runCleanup"
         >
           <Trash2 :size="14" />
@@ -150,40 +199,160 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Parameter Setup Bar -->
-    <div class="ui-card params-bar">
-      <div class="param-group">
-        <label class="param-label">Target Workflow / Scenario</label>
-        <select v-model="selectedScenario" class="param-select" @change="runCheck">
-          <option v-for="sc in scenarioOptions" :key="sc.value" :value="sc.value">
-            {{ sc.label }}
-          </option>
-        </select>
-      </div>
+    <!-- Interactive Parameter Setup Card -->
+    <div class="ui-card params-card">
+      <div class="params-row-primary">
+        <!-- Workflow / Scenario -->
+        <div class="param-group param-scenario">
+          <label class="param-label">Target Workflow / Scenario</label>
+          <select v-model="selectedScenario" class="param-select" @change="runCheck">
+            <option v-for="sc in scenarioOptions" :key="sc.value" :value="sc.value">
+              {{ sc.label }}
+            </option>
+          </select>
+        </div>
 
-      <div class="param-group">
-        <label class="param-label">Target Virtual Users (Scale)</label>
-        <div class="users-input-row">
-          <input
-            v-model.number="targetUsers"
-            type="number"
-            min="1"
-            max="1000"
-            class="param-input-num"
-            @change="runCheck"
-          />
-          <div class="preset-pills">
-            <button
-              v-for="p in userPresets"
-              :key="p"
-              type="button"
-              :class="['preset-btn', { active: targetUsers === p }]"
-              @click="targetUsers = p; runCheck()"
-            >
-              {{ p }} Users
-            </button>
+        <!-- Target Virtual Users (Scale) -->
+        <div class="param-group">
+          <label class="param-label">Target Virtual Users (Scale)</label>
+          <div class="users-input-row">
+            <input
+              v-model.number="targetUsers"
+              type="number"
+              min="1"
+              max="1000"
+              class="param-input-num"
+              @change="runCheck"
+            />
+            <div class="preset-pills">
+              <button
+                v-for="p in userPresets"
+                :key="p"
+                type="button"
+                :class="['preset-btn', { active: targetUsers === p }]"
+                @click="targetUsers = p; runCheck()"
+              >
+                {{ p }} Users
+              </button>
+            </div>
           </div>
         </div>
+      </div>
+
+      <div class="params-divider"></div>
+
+      <!-- Second Row: Customers & Items Details -->
+      <div class="params-row-secondary">
+        <!-- Target Customers -->
+        <div class="param-group">
+          <label class="param-label">Target Customer Accounts</label>
+          <div class="users-input-row">
+            <input
+              v-model.number="targetCustomers"
+              type="number"
+              min="1"
+              max="500"
+              class="param-input-num"
+              @change="runCheck"
+            />
+            <div class="preset-pills">
+              <button
+                v-for="c in customerPresets"
+                :key="c"
+                type="button"
+                :class="['preset-btn', { active: targetCustomers === c }]"
+                @click="targetCustomers = c; runCheck()"
+              >
+                {{ c }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Target Sales Items -->
+        <div class="param-group">
+          <label class="param-label">Target Sales Items</label>
+          <div class="users-input-row">
+            <input
+              v-model.number="targetItems"
+              type="number"
+              min="1"
+              max="100"
+              class="param-input-num"
+              @change="runCheck"
+            />
+            <div class="preset-pills">
+              <button
+                v-for="it in itemPresets"
+                :key="it"
+                type="button"
+                :class="['preset-btn', { active: targetItems === it }]"
+                @click="targetItems = it; runCheck()"
+              >
+                {{ it }} Items
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Customer Detail Checkboxes -->
+        <div class="param-group param-checkboxes">
+          <label class="param-label">Customer Details Setup</label>
+          <div class="checkbox-options-row">
+            <label class="checkbox-label">
+              <input
+                v-model="requireAddress"
+                type="checkbox"
+                class="checkbox-input"
+                @change="runCheck"
+              />
+              <span class="cb-text">
+                <MapPin :size="13" class="cb-icon" /> Set Address for Customers
+              </span>
+            </label>
+
+            <label class="checkbox-label">
+              <input
+                v-model="requirePhone"
+                type="checkbox"
+                class="checkbox-input"
+                @change="runCheck"
+              />
+              <span class="cb-text">
+                <Phone :size="13" class="cb-icon" /> Set Phone Number for Customers
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- What Was Done: Post-Provisioning Summary Box -->
+    <div v-if="provisionedAudit" class="ui-card provision-summary-card">
+      <div class="psc-head">
+        <CheckCircle2 :size="24" class="text-success" />
+        <div>
+          <h3 class="psc-title">Prerequisites Successfully Provisioned</h3>
+          <p class="psc-subtitle">Here is what PerfProof created and verified in the system for your test:</p>
+        </div>
+      </div>
+
+      <div class="psc-items-list">
+        <div v-for="(item, idx) in provisionedAudit.details" :key="idx" class="psc-item">
+          <Check :size="16" class="text-success" />
+          <span>{{ item }}</span>
+        </div>
+      </div>
+
+      <div class="psc-footer">
+        <span class="psc-hint">All requested users, customers (with address & phone), and catalog items are ready in database.</span>
+        <button
+          type="button"
+          class="btn-proceed-primary"
+          @click="proceedToLoadTest"
+        >
+          <span>Launch Load Test with {{ targetUsers }} Users →</span>
+        </button>
       </div>
     </div>
 
@@ -197,10 +366,10 @@ onMounted(() => {
       <div class="vc-body">
         <div class="vc-headline-row">
           <h3 class="vc-title">
-            {{ allReady ? `Ready for ${targetUsers} Concurrent Users` : 'Prerequisites Incomplete for Target Load' }}
+            {{ allReady ? `Ready for ${targetUsers} Users & ${targetCustomers} Customers` : 'Prerequisites Incomplete for Target Load' }}
           </h3>
           <span :class="['vc-badge', allReady ? 'badge-ready' : 'badge-warning']">
-            {{ allReady ? '100% READY' : `${missingCount} ACTION(S) REQUIRED` }}
+            {{ allReady ? 'READY' : `${missingCount} ACTION(S) REQUIRED` }}
           </span>
         </div>
 
@@ -225,13 +394,13 @@ onMounted(() => {
           class="btn-proceed-primary"
           @click="proceedToLoadTest"
         >
-          <span>Proceed to Load Test</span>
+          <span>Launch Load Test</span>
           <ArrowRight :size="16" />
         </button>
       </div>
     </div>
 
-    <!-- Detailed Inspection Grid -->
+    <!-- Detailed Inspection Grid (6 Cards) -->
     <div v-if="checkResult" class="checklist-grid">
       <div
         v-for="c in checkResult.checks"
@@ -335,15 +504,35 @@ onMounted(() => {
   border-color: #fca5a5 !important;
 }
 
-/* Params Bar */
-.params-bar {
-  display: flex;
-  align-items: center;
-  gap: 32px;
-  padding: 16px 22px;
+/* Params Card */
+.params-card {
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.params-row-primary {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+
+.params-divider {
+  height: 1px;
+  background-color: #f1f5f9;
+}
+
+.params-row-secondary {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  flex-wrap: wrap;
 }
 
 .param-group {
@@ -352,8 +541,12 @@ onMounted(() => {
   gap: 6px;
 }
 
+.param-scenario {
+  min-width: 320px;
+}
+
 .param-label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -369,18 +562,22 @@ onMounted(() => {
   background-color: #ffffff;
   color: #0f172a;
   outline: none;
-  min-width: 280px;
   font-weight: 600;
+  cursor: pointer;
+}
+
+.param-select:focus {
+  border-color: #2563eb;
 }
 
 .users-input-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .param-input-num {
-  width: 90px;
+  width: 80px;
   height: 38px;
   padding: 0 10px;
   font-size: 14px;
@@ -392,9 +589,14 @@ onMounted(() => {
   text-align: center;
 }
 
+.param-input-num:focus {
+  border-color: #2563eb;
+  outline: none;
+}
+
 .preset-pills {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .preset-btn {
@@ -418,6 +620,103 @@ onMounted(() => {
   background: #2563eb;
   border-color: #1d4ed8;
   color: #ffffff;
+}
+
+.param-checkboxes {
+  min-width: 320px;
+}
+
+.checkbox-options-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  height: 38px;
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.checkbox-input {
+  width: 16px;
+  height: 16px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.cb-text {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cb-icon {
+  color: #2563eb;
+}
+
+/* Provisioning Summary Card */
+.provision-summary-card {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 20px 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.psc-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.psc-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #166534;
+}
+
+.psc-subtitle {
+  font-size: 13px;
+  color: #15803d;
+}
+
+.psc-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+}
+
+.psc-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #1e293b;
+  font-weight: 500;
+}
+
+.psc-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.psc-hint {
+  font-size: 12px;
+  color: #166534;
 }
 
 /* Verdict Card */
@@ -462,24 +761,21 @@ onMounted(() => {
 }
 
 .vc-badge {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  font-weight: 700;
   padding: 2px 8px;
-  border-radius: 9999px;
-  text-transform: uppercase;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
 }
 
 .badge-ready {
-  background-color: #dcfce7;
+  background: #dcfce7;
   color: #15803d;
-  border: 1px solid #86efac;
 }
 
 .badge-warning {
-  background-color: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
+  background: #fef3c7;
+  color: #b45309;
 }
 
 .vc-desc {
@@ -488,56 +784,51 @@ onMounted(() => {
   line-height: 1.4;
 }
 
+.vc-action {
+  flex-shrink: 0;
+}
+
 .btn-provision-primary {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 20px;
-  background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+  background: #4f46e5;
   color: #ffffff;
-  border: none;
+  padding: 10px 18px;
   border-radius: 8px;
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
   cursor: pointer;
-  box-shadow: 0 2px 4px rgba(79, 70, 229, 0.3);
+  box-shadow: 0 2px 4px rgba(79, 70, 229, 0.2);
   transition: all 0.15s ease;
-  white-space: nowrap;
 }
 
-.btn-provision-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #4338ca 0%, #3730a3 100%);
-  transform: translateY(-1px);
-}
-
-.btn-provision-primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.btn-provision-primary:hover {
+  background: #4338ca;
 }
 
 .btn-proceed-primary {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 20px;
   background: #16a34a;
   color: #ffffff;
-  border: none;
+  padding: 10px 18px;
   border-radius: 8px;
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
   cursor: pointer;
-  box-shadow: 0 2px 4px rgba(22, 163, 74, 0.3);
+  box-shadow: 0 2px 4px rgba(22, 163, 74, 0.2);
   transition: all 0.15s ease;
-  white-space: nowrap;
 }
 
 .btn-proceed-primary:hover {
   background: #15803d;
-  transform: translateY(-1px);
 }
 
-/* Checklist Grid */
+/* Checklist Grid (6 Cards) */
 .checklist-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -546,25 +837,36 @@ onMounted(() => {
 
 .check-item-card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
   border-radius: 10px;
-  padding: 16px 20px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: all 0.15s ease;
+  border-left: 4px solid #cbd5e1;
 }
 
 .check-item-card.status-ready {
-  border-left: 4px solid #16a34a;
+  border-left-color: #16a34a;
+  border-top: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 .check-item-card.status-missing {
-  border-left: 4px solid #f59e0b;
+  border-left-color: #ef4444;
+  border-top: 1px solid #fee2e2;
+  border-right: 1px solid #fee2e2;
+  border-bottom: 1px solid #fee2e2;
+  background-color: #fffcfc;
 }
 
 .check-item-card.status-warning {
-  border-left: 4px solid #3b82f6;
+  border-left-color: #f59e0b;
+  border-top: 1px solid #fef3c7;
+  border-right: 1px solid #fef3c7;
+  border-bottom: 1px solid #fef3c7;
+  background-color: #fffdfa;
 }
 
 .cic-head {
@@ -573,49 +875,53 @@ onMounted(() => {
   align-items: flex-start;
 }
 
+.cic-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .cic-cat {
   font-size: 10.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: #94a3b8;
 }
 
 .cic-title {
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
   color: #0f172a;
-  margin-top: 2px;
 }
 
 .cic-badge {
-  font-size: 10px;
-  font-weight: 800;
+  font-size: 10.5px;
+  font-weight: 700;
   padding: 2px 7px;
   border-radius: 4px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
-.cic-badge.badge-ready {
-  background-color: #dcfce7;
+.badge-ready {
+  background: #dcfce7;
   color: #15803d;
 }
 
-.cic-badge.badge-missing {
-  background-color: #fee2e2;
+.badge-missing {
+  background: #fee2e2;
   color: #b91c1c;
 }
 
-.cic-badge.badge-warning {
-  background-color: #dbeafe;
-  color: #1d4ed8;
+.badge-warning {
+  background: #fef3c7;
+  color: #b45309;
 }
 
 .cic-metric-row {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
+  margin-top: 4px;
 }
 
 .cic-metric {
@@ -625,10 +931,10 @@ onMounted(() => {
 }
 
 .metric-val {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 800;
-  font-family: monospace;
   color: #0f172a;
+  font-family: monospace;
 }
 
 .metric-total {
@@ -639,14 +945,14 @@ onMounted(() => {
 .cic-track {
   height: 6px;
   background-color: #f1f5f9;
-  border-radius: 9999px;
+  border-radius: 999px;
   overflow: hidden;
 }
 
 .cic-fill {
   height: 100%;
-  background-color: #f59e0b;
-  border-radius: 9999px;
+  background-color: #3b82f6;
+  border-radius: 999px;
   transition: width 0.3s ease;
 }
 
@@ -662,50 +968,84 @@ onMounted(() => {
 
 /* Activity Log */
 .log-card {
-  background: #0f172a;
-  border: 1px solid #1e293b;
-  color: #e2e8f0;
-  padding: 16px 20px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
 .log-head {
+  padding: 12px 18px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #1e293b;
 }
 
 .log-title {
   font-size: 13px;
   font-weight: 700;
-  color: #ffffff;
+  color: #334155;
 }
 
 .log-count {
-  font-size: 11px;
-  color: #94a3b8;
-  font-family: monospace;
+  font-size: 11.5px;
+  color: #64748b;
+  background: #e2e8f0;
+  padding: 2px 8px;
+  border-radius: 10px;
 }
 
 .log-body {
+  padding: 14px 18px;
+  max-height: 200px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 200px;
-  overflow-y: auto;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 12px;
 }
 
 .log-line {
-  font-size: 12px;
   display: flex;
   gap: 8px;
-  color: #cbd5e1;
+  line-height: 1.4;
 }
 
 .log-idx {
   color: #38bdf8;
-  font-weight: 700;
+  font-weight: bold;
+}
+
+/* Common Buttons */
+.btn-white {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 7px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-white:hover {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.text-success {
+  color: #16a34a;
+}
+.text-warning {
+  color: #d97706;
 }
 </style>
