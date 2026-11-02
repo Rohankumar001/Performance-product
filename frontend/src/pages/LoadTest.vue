@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import {
   Play,
@@ -21,6 +22,7 @@ import {
   ChevronRight,
   Database,
   ArrowRight,
+  ArrowLeft,
   Check,
   Download,
   Share2,
@@ -41,8 +43,24 @@ import {
   Settings
 } from 'lucide-vue-next'
 
+const route = useRoute()
+const router = useRouter()
+
 // Top Level Active Module: 'load_test' | 'ai_scenario' | 'vabt' | 'discovery'
 const activeModule = ref('load_test')
+
+// Sub-view for load_test module: 'studio' (Test Plan Builder) | 'results' (Live JMeter Dashboard)
+const activeStudioView = ref('studio')
+const scenarioMode = ref('templates') // 'templates' | 'ai_assistant'
+
+function setStudioView(v) {
+  activeStudioView.value = v
+  router.push({ path: '/load-test', query: { ...route.query, view: v } })
+}
+
+function setQuickVUs(vus) {
+  testPlan.value.thread_group.virtual_users = vus
+}
 
 // --- JMeter Load Testing State ---
 const templates = ref([])
@@ -284,6 +302,7 @@ async function handleStartLoadTest() {
     telemetry.value.status = 'Running'
     selectedSample.value = null
     startPolling(res.run_id)
+    setStudioView('results')
   } catch (e) {
     errorMessage.value = e.message || 'Error launching load test.'
     isRunning.value = false
@@ -509,6 +528,9 @@ function addDocTypeSampler(dt) {
 }
 
 onMounted(() => {
+  if (route.query && route.query.view === 'results') {
+    activeStudioView.value = 'results'
+  }
   loadTemplates()
   handleLoadDiscovery()
 })
@@ -587,356 +609,407 @@ onUnmounted(() => {
     <!-- MODULE 1: JMeter Load Testing & Concurrency Runner             -->
     <!-- ============================================================== -->
     <div v-if="activeModule === 'load_test'" class="testing-module">
-      <!-- Sticky Cockpit Command Bar -->
-      <div class="cockpit-command-bar">
-        <div class="ccb-left">
-          <div class="ccb-title-group">
-            <h3 class="ccb-title">{{ testPlan.title }}</h3>
-            <span class="profile-pill">{{ testPlan.thread_group.concurrency_profile }} Profile</span>
-          </div>
-          <div class="ccb-stats-chips">
-            <span class="ccb-chip"><strong>{{ testPlan.thread_group.virtual_users }}</strong> VUs</span>
-            <span class="ccb-chip"><strong>{{ testPlan.thread_group.ramp_up_sec }}s</strong> Ramp</span>
-            <span class="ccb-chip"><strong>{{ testPlan.thread_group.duration_sec }}s</strong> Dur</span>
-            <span class="ccb-chip"><strong>{{ testPlan.thread_group.think_time_sec }}s</strong> Think</span>
-            <span class="ccb-chip ccb-target">Target: pp.localhost:8004</span>
-          </div>
-        </div>
-
-        <div class="ccb-right">
-          <button
-            v-if="!isRunning"
-            type="button"
-            class="btn btn-primary btn-run-large"
-            @click="handleStartLoadTest"
-          >
-            <Play :size="16" class="fill-current" />
-            <span>Run Load Test</span>
-          </button>
-
-          <button
-            v-else
-            type="button"
-            class="btn btn-danger btn-run-large"
-            @click="handleStopLoadTest"
-          >
-            <Square :size="15" class="fill-current" />
-            <span>Stop Execution</span>
-          </button>
-
-          <button
-            type="button"
-            class="btn btn-secondary"
-            @click="handleSavePlan"
-          >
-            <Save :size="15" />
-            <span>Save Plan</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Quick AI Scenario Assistant Bar (Inline) -->
-      <div class="ai-quick-bar">
-        <div class="ai-bar-label">
-          <Sparkles :size="15" class="text-purple-600" />
-          <span class="font-semibold text-purple-950">AI Quick Assistant:</span>
-        </div>
-        <div class="ai-prompt-input-wrap">
-          <input
-            v-model="aiPrompt"
-            type="text"
-            placeholder="Type testing requirement: e.g. 50 users creating Sales Orders with 2s think time..."
-            class="ai-input"
-            @keyup.enter="handleGenerateAIPlan(aiPrompt)"
-          />
-          <button
-            type="button"
-            class="btn-ai-generate"
-            :disabled="isGeneratingAI"
-            @click="handleGenerateAIPlan(aiPrompt)"
-          >
-            <Sparkles v-if="!isGeneratingAI" :size="14" />
-            <RefreshCw v-else :size="14" class="spin" />
-            <span>{{ isGeneratingAI ? 'Synthesizing...' : 'Generate with AI' }}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Generated AI Plan Banner if Available -->
-      <div v-if="aiPlanResult" class="ai-generated-banner">
-        <div class="ai-gen-left">
-          <Sparkles :size="18" class="text-purple-600" />
-          <div>
-            <div class="ai-gen-title">AI Plan Ready: {{ aiPlanResult.title }}</div>
-            <div class="ai-gen-sub">
-              {{ aiPlanResult.thread_group.virtual_users }} Virtual Users · {{ aiPlanResult.samplers.length }} Samplers sequenced · Dynamic correlations ready
+      <!-- ============================================================== -->
+      <!-- SUB-VIEW 1: TEST PLAN STUDIO (Spacious, Clean, Friendly)       -->
+      <!-- ============================================================== -->
+      <div v-if="activeStudioView === 'studio'" class="studio-container">
+        <!-- Studio Action Header Card -->
+        <div class="studio-header-card">
+          <div class="shc-left">
+            <div class="shc-badge-row">
+              <span class="studio-mode-pill">Test Plan Studio</span>
+              <span class="target-indicator-pill">
+                <Server :size="12" class="text-emerald-500" />
+                <span>pp.localhost:8004</span>
+                <span class="live-dot" title="Target Online"></span>
+              </span>
+              <span class="profile-pill">{{ testPlan.thread_group.concurrency_profile }} Profile</span>
             </div>
+            <h2 class="studio-title">{{ testPlan.title }}</h2>
+            <p class="studio-desc">
+              Configure virtual users, choose an ERPNext scenario or synthesize with AI, and launch concurrency bursts.
+            </p>
           </div>
-        </div>
-        <div class="ai-gen-actions">
-          <button type="button" class="btn btn-ai-load" @click="applyAIPlanToRunner(false)">
-            Load into Editor
-          </button>
-          <button type="button" class="btn btn-ai-exec" @click="applyAIPlanToRunner(true)">
-            <Play :size="13" class="fill-current" />
-            <span>Run Immediately</span>
-          </button>
-        </div>
-      </div>
 
-      <!-- Preset Template Pills -->
-      <div class="template-selector-strip">
-        <span class="strip-label">Test Templates:</span>
-        <div class="strip-pills">
-          <button
-            v-for="tpl in templates"
-            :key="tpl.id"
-            type="button"
-            class="strip-pill"
-            :class="{ active: selectedTemplateId === tpl.id }"
-            @click="applyTemplate(tpl)"
-          >
-            <span>{{ tpl.title }}</span>
-          </button>
-          <button
-            type="button"
-            class="strip-pill"
-            :class="{ active: selectedTemplateId === 'custom' }"
-            @click="selectCustomPlan"
-          >
-            <span>+ Custom Plan</span>
-          </button>
-        </div>
-      </div>
+          <div class="shc-actions">
+            <!-- View Results Button (If previous or active run exists) -->
+            <button
+              v-if="activeRunId || telemetry.aggregate_report.length > 0 || isRunning"
+              type="button"
+              class="btn btn-view-results"
+              :class="{ 'btn-view-results-running': isRunning }"
+              @click="setStudioView('results')"
+            >
+              <span v-if="isRunning" class="pulse-indicator"></span>
+              <Activity :size="15" />
+              <span>{{ isRunning ? 'View Live Telemetry →' : 'View Execution Results →' }}</span>
+            </button>
 
-      <!-- Live KPI Metric Cards -->
-      <div class="metrics-grid">
-        <!-- Metric 1: Virtual Users -->
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-title">VIRTUAL USERS (THREADS)</span>
-            <div class="metric-icon-wrap icon-blue">
-              <Layers :size="16" />
-            </div>
-          </div>
-          <div class="metric-value-row">
-            <span class="val-number">{{ telemetry.active_vus }}</span>
-            <span class="val-divider">/</span>
-            <span class="val-target">{{ testPlan.thread_group.virtual_users }} VUs</span>
-          </div>
-          <div class="metric-footer-note">
-            <span v-if="isRunning" class="status-running-pulse"></span>
-            <span>{{ isRunning ? 'Spawning concurrent threads' : 'Threads ready to ramp' }}</span>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              @click="handleSavePlan"
+            >
+              <Save :size="15" />
+              <span>Save Plan</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-primary btn-launch-primary"
+              :disabled="isRunning"
+              @click="handleStartLoadTest"
+            >
+              <Play :size="16" class="fill-current" />
+              <span>Launch Load Test</span>
+              <ArrowRight :size="15" />
+            </button>
           </div>
         </div>
 
-        <!-- Metric 2: Throughput -->
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-title">THROUGHPUT</span>
-            <div class="metric-icon-wrap icon-emerald">
-              <Activity :size="16" />
-            </div>
-          </div>
-          <div class="metric-value-row">
-            <span class="val-number">{{ telemetry.throughput_rps }}</span>
-            <span class="val-unit">req/sec</span>
-          </div>
-          <div class="metric-footer-note">
-            <span>{{ telemetry.total_samples }} total requests completed</span>
-          </div>
-        </div>
-
-        <!-- Metric 3: Average Latency -->
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-title">AVG RESPONSE TIME</span>
-            <div class="metric-icon-wrap icon-indigo">
-              <Clock :size="16" />
-            </div>
-          </div>
-          <div class="metric-value-row">
-            <span class="val-number">{{ telemetry.totals.average_ms }}</span>
-            <span class="val-unit">ms</span>
-          </div>
-          <div class="metric-footer-note">
-            <span>95th Percentile: <strong>{{ telemetry.totals.p95_ms }} ms</strong></span>
-          </div>
-        </div>
-
-        <!-- Metric 4: Error Rate -->
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-title">ERROR RATE</span>
-            <div class="metric-icon-wrap" :class="telemetry.totals.error_pct > 0 ? 'icon-rose' : 'icon-slate'">
-              <AlertTriangle :size="16" />
-            </div>
-          </div>
-          <div class="metric-value-row">
-            <span class="val-number" :class="telemetry.totals.error_pct > 0 ? 'text-rose-600' : 'text-slate-800'">
-              {{ telemetry.totals.error_pct }}
-            </span>
-            <span class="val-unit">%</span>
-          </div>
-          <div class="metric-footer-note">
-            <span>{{ telemetry.totals.error_pct === 0 ? 'Zero assertion failures' : 'HTTP/Assertion errors logged' }}</span>
-          </div>
-        </div>
-
-        <!-- Metric 5: Server Saturation -->
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-title">SERVER UTILIZATION</span>
-            <div class="metric-icon-wrap icon-purple">
-              <Cpu :size="16" />
-            </div>
-          </div>
-          <div class="metric-value-row">
-            <span class="val-number">{{ telemetry.resources.cpu_pct }}%</span>
-            <span class="val-unit">CPU</span>
-          </div>
-          <div class="metric-footer-note">
-            <span>RAM: {{ telemetry.resources.ram_pct }}% · DB Conns: {{ telemetry.resources.active_db_connections }}</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Main Workspace: Test Plan Builder (Left) & Results Report (Right) -->
-      <div class="workspace-layout">
-        <!-- Left Column: Test Plan & Samplers Builder -->
-        <div class="builder-column">
-          <!-- Thread Group Configuration -->
-          <div class="card builder-card">
-            <div class="card-head">
-              <div class="head-title">
-                <Layers :size="16" class="text-blue-600" />
-                <span>Thread Group Configuration</span>
+        <!-- STEP 1 CARD: Test Scenario & Objective -->
+        <div class="card step-card">
+          <div class="step-card-head">
+            <div class="step-head-left">
+              <span class="step-number-badge">1</span>
+              <div>
+                <h3 class="step-title">Select Test Scenario & Target DocType</h3>
+                <p class="step-subtitle">Choose an ERPNext transaction workflow template, or describe your test in natural language.</p>
               </div>
-              <span class="head-badge">{{ testPlan.thread_group.concurrency_profile }} Profile</span>
             </div>
 
-            <div class="card-content">
-              <div class="grid-3">
-                <div class="field-group">
-                  <label class="label">Number of Threads (Users)</label>
+            <!-- Mode Switcher: Pre-built vs AI -->
+            <div class="scenario-mode-toggle">
+              <button
+                type="button"
+                class="mode-toggle-btn"
+                :class="{ active: scenarioMode === 'templates' }"
+                @click="scenarioMode = 'templates'"
+              >
+                <Layers :size="14" />
+                <span>Pre-Built Flows ({{ templates.length }})</span>
+              </button>
+              <button
+                type="button"
+                class="mode-toggle-btn ai-mode-btn"
+                :class="{ active: scenarioMode === 'ai_assistant' }"
+                @click="scenarioMode = 'ai_assistant'"
+              >
+                <Sparkles :size="14" />
+                <span>AI Prompt Synthesizer</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="step-card-body">
+            <!-- Mode A: Pre-built Templates Grid -->
+            <div v-if="scenarioMode === 'templates'" class="templates-spacious-grid">
+              <div
+                v-for="tpl in templates"
+                :key="tpl.id"
+                class="tpl-spacious-card"
+                :class="{ selected: selectedTemplateId === tpl.id }"
+                @click="applyTemplate(tpl)"
+              >
+                <div class="tsc-top">
+                  <div class="tsc-radio">
+                    <Check v-if="selectedTemplateId === tpl.id" :size="13" class="text-white" />
+                  </div>
+                  <span class="tsc-badge">{{ tpl.samplers ? tpl.samplers.length + ' Steps' : 'Flow' }}</span>
+                </div>
+                <h4 class="tsc-title">{{ tpl.title }}</h4>
+                <p class="tsc-desc">{{ tpl.description || 'Configured ERPNext concurrent transaction workflow.' }}</p>
+                <div class="tsc-footer">
+                  <span class="tsc-spec">{{ tpl.thread_group ? tpl.thread_group.virtual_users + ' VUs' : '20 VUs' }}</span>
+                  <span class="tsc-dot">·</span>
+                  <span class="tsc-spec">{{ tpl.thread_group ? tpl.thread_group.concurrency_profile : 'Stepped' }} Profile</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Mode B: AI Prompt Synthesizer -->
+            <div v-else class="ai-spacious-synthesizer">
+              <div class="ai-prompt-box">
+                <label class="ai-prompt-label">
+                  <Sparkles :size="15" class="text-purple-600" />
+                  <span>Describe your load testing requirement:</span>
+                </label>
+                <div class="ai-input-action-row">
+                  <textarea
+                    v-model="aiPrompt"
+                    rows="3"
+                    class="ai-spacious-textarea"
+                    placeholder="e.g. Create a Purchase Order with supplier Acme and 5 items..."
+                  ></textarea>
+                  <button
+                    type="button"
+                    class="btn-ai-synthesize-large"
+                    :disabled="isGeneratingAI"
+                    @click="handleGenerateAIPlan(aiPrompt)"
+                  >
+                    <Sparkles v-if="!isGeneratingAI" :size="16" />
+                    <RefreshCw v-else :size="16" class="spin" />
+                    <span>{{ isGeneratingAI ? 'Synthesizing...' : 'Synthesize with AI' }}</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Quick Scenario Pills -->
+              <div class="quick-prompts-row mt-3">
+                <span class="qp-label">Quick Scenarios:</span>
+                <div class="qp-tags">
+                  <button
+                    v-for="qp in quickPrompts.slice(0, 4)"
+                    :key="qp.title"
+                    type="button"
+                    class="qp-pill"
+                    @click="aiPrompt = qp.prompt; handleGenerateAIPlan(qp.prompt)"
+                  >
+                    <span>{{ qp.title }}</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Live Introspected Schema & Payload Deck (if generated) -->
+              <div v-if="aiPlanResult" class="ai-result-deck mt-4">
+                <div class="deck-header">
+                  <div class="deck-title-group">
+                    <span class="deck-tag">Target DocType:</span>
+                    <span class="deck-doctype-badge">{{ aiPlanResult.introspected_doctype || 'DocType' }}</span>
+                    <span class="deck-endpoint-badge">{{ aiPlanResult.introspected_endpoint }}</span>
+                  </div>
+                  <div class="deck-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" @click="applyAIPlanToRunner(false)">
+                      Apply to Builder
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" @click="applyAIPlanToRunner(true)">
+                      Run Immediately
+                    </button>
+                  </div>
+                </div>
+
+                <div v-if="aiPlanResult.generated_payload && Object.keys(aiPlanResult.generated_payload).length" class="deck-payload-box mt-3">
+                  <div class="payload-box-head">
+                    <span class="pbh-title">Synthesized Valid JSON Request Payload:</span>
+                    <button type="button" class="btn-copy-payload" @click="copyPayloadJson">
+                      <Check v-if="copiedPayload" :size="13" class="text-emerald-500" />
+                      <Copy v-else :size="13" />
+                      <span>{{ copiedPayload ? 'Copied!' : 'Copy JSON' }}</span>
+                    </button>
+                  </div>
+                  <pre class="deck-code-block">{{ JSON.stringify(aiPlanResult.generated_payload, null, 2) }}</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 2 CARD: Concurrency & Virtual Users Controller -->
+        <div class="card step-card">
+          <div class="step-card-head">
+            <div class="step-head-left">
+              <span class="step-number-badge">2</span>
+              <div>
+                <h3 class="step-title">Concurrency & Workload Configuration</h3>
+                <p class="step-subtitle">Define virtual user load patterns, ramp-up curves, and think times simulating realistic business operations.</p>
+              </div>
+            </div>
+            <div class="step-head-right">
+              <span class="profile-pill">{{ testPlan.thread_group.concurrency_profile }} Profile</span>
+            </div>
+          </div>
+
+          <div class="step-card-body">
+            <!-- Interactive Slider & Presets -->
+            <div class="vu-slider-control-card">
+              <div class="vu-slider-header">
+                <span class="vsh-title">Concurrent Virtual Users (Threads):</span>
+                <span class="vsh-value">{{ testPlan.thread_group.virtual_users }} VUs</span>
+              </div>
+              <input
+                v-model.number="testPlan.thread_group.virtual_users"
+                type="range"
+                min="1"
+                max="200"
+                step="1"
+                class="vu-range-slider"
+              />
+              <div class="vu-presets-row">
+                <span class="vp-label">Quick Presets:</span>
+                <div class="vp-buttons">
+                  <button
+                    v-for="vu in [10, 25, 50, 100, 200]"
+                    :key="vu"
+                    type="button"
+                    class="vp-btn"
+                    :class="{ active: testPlan.thread_group.virtual_users === vu }"
+                    @click="setQuickVUs(vu)"
+                  >
+                    {{ vu }} VUs
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4 Spacious Parameter Cards -->
+            <div class="concurrency-params-grid mt-4">
+              <!-- Param 1: Virtual Users -->
+              <div class="param-tile">
+                <div class="param-tile-head">
+                  <span class="param-tile-label">VIRTUAL USERS</span>
+                  <Layers :size="16" class="text-blue-600" />
+                </div>
+                <div class="param-input-wrap">
                   <input
                     v-model.number="testPlan.thread_group.virtual_users"
                     type="number"
                     min="1"
                     max="500"
-                    class="form-input"
+                    class="param-num-input"
                   />
+                  <span class="param-unit">threads</span>
                 </div>
+                <span class="param-hint">Number of simulated concurrent clients</span>
+              </div>
 
-                <div class="field-group">
-                  <label class="label">Ramp-Up Period (seconds)</label>
+              <!-- Param 2: Ramp-Up -->
+              <div class="param-tile">
+                <div class="param-tile-head">
+                  <span class="param-tile-label">RAMP-UP PERIOD</span>
+                  <Clock :size="16" class="text-indigo-600" />
+                </div>
+                <div class="param-input-wrap">
                   <input
                     v-model.number="testPlan.thread_group.ramp_up_sec"
                     type="number"
                     min="0"
                     max="300"
-                    class="form-input"
+                    class="param-num-input"
                   />
+                  <span class="param-unit">seconds</span>
                 </div>
-
-                <div class="field-group">
-                  <label class="label">Loop Iterations</label>
-                  <input
-                    v-model.number="testPlan.thread_group.iterations"
-                    type="number"
-                    min="1"
-                    max="50"
-                    class="form-input"
-                  />
-                </div>
+                <span class="param-hint">Time to spawn all thread workers</span>
               </div>
 
-              <div class="grid-3 mt-3">
-                <div class="field-group">
-                  <label class="label">Test Duration (seconds)</label>
+              <!-- Param 3: Test Duration -->
+              <div class="param-tile">
+                <div class="param-tile-head">
+                  <span class="param-tile-label">TEST DURATION</span>
+                  <Gauge :size="16" class="text-emerald-600" />
+                </div>
+                <div class="param-input-wrap">
                   <input
                     v-model.number="testPlan.thread_group.duration_sec"
                     type="number"
                     min="5"
                     max="3600"
-                    class="form-input"
+                    class="param-num-input"
                   />
+                  <span class="param-unit">seconds</span>
                 </div>
+                <span class="param-hint">Total sustain window for load execution</span>
+              </div>
 
-                <div class="field-group">
-                  <label class="label">Think Time / Delay (sec)</label>
+              <!-- Param 4: Think Time -->
+              <div class="param-tile">
+                <div class="param-tile-head">
+                  <span class="param-tile-label">THINK TIME / DELAY</span>
+                  <Activity :size="16" class="text-purple-600" />
+                </div>
+                <div class="param-input-wrap">
                   <input
                     v-model.number="testPlan.thread_group.think_time_sec"
                     type="number"
                     step="0.1"
                     min="0"
                     max="30"
-                    class="form-input"
+                    class="param-num-input"
                   />
+                  <span class="param-unit">seconds</span>
                 </div>
+                <span class="param-hint">Human pause between sequential requests</span>
+              </div>
+            </div>
 
-                <div class="field-group">
-                  <label class="label">Concurrency Profile</label>
-                  <select v-model="testPlan.thread_group.concurrency_profile" class="form-input">
-                    <option value="Stepped">Stepped Ramp</option>
-                    <option value="Constant">Constant Load</option>
-                    <option value="Spike">Spike Burst</option>
-                  </select>
-                </div>
+            <!-- Profile & Iterations secondary row -->
+            <div class="secondary-params-row mt-3">
+              <div class="sec-param-field">
+                <label class="sec-label">Concurrency Ramp Profile:</label>
+                <select v-model="testPlan.thread_group.concurrency_profile" class="sec-select">
+                  <option value="Stepped">Stepped Ramp (Gradual incremental load)</option>
+                  <option value="Constant">Constant Load (Instant flat burst)</option>
+                  <option value="Spike">Spike Burst (Sudden traffic jump)</option>
+                </select>
+              </div>
+
+              <div class="sec-param-field">
+                <label class="sec-label">Loop Iterations per Thread:</label>
+                <input
+                  v-model.number="testPlan.thread_group.iterations"
+                  type="number"
+                  min="1"
+                  max="50"
+                  class="sec-input"
+                />
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- HTTP Samplers List -->
-          <div class="card samplers-card">
-            <div class="card-head">
-              <div class="head-title">
-                <Activity :size="16" class="text-emerald-600" />
-                <span>HTTP Request Samplers ({{ testPlan.samplers.length }})</span>
+        <!-- STEP 3 CARD: Chained HTTP Requests Pipeline -->
+        <div class="card step-card">
+          <div class="step-card-head">
+            <div class="step-head-left">
+              <span class="step-number-badge">3</span>
+              <div>
+                <h3 class="step-title">HTTP Request Samplers Sequence ({{ testPlan.samplers.length }})</h3>
+                <p class="step-subtitle">Chained REST API requests executed sequentially by each virtual user thread with dynamic response correlations.</p>
               </div>
-              <button type="button" class="btn-add-sampler" @click="addSampler">
-                <Plus :size="14" />
-                <span>Add HTTP Sampler</span>
-              </button>
             </div>
+            <button type="button" class="btn btn-secondary btn-sm" @click="addSampler">
+              <Plus :size="14" />
+              <span>Add HTTP Sampler</span>
+            </button>
+          </div>
 
-            <div class="samplers-list">
+          <div class="step-card-body">
+            <div class="spacious-samplers-list">
               <div
                 v-for="(sampler, idx) in testPlan.samplers"
                 :key="sampler.id || idx"
-                class="sampler-item"
+                class="spacious-sampler-card"
               >
-                <!-- Sampler Header Row -->
-                <div class="sampler-header" @click="toggleSampler(idx)">
-                  <div class="sampler-title-row">
-                    <ChevronDown v-if="expandedSamplers[idx]" :size="15" class="text-slate-400" />
-                    <ChevronRight v-else :size="15" class="text-slate-400" />
-                    <span class="step-num">{{ idx + 1 }}.</span>
+                <!-- Sampler Header -->
+                <div class="ssc-header" @click="toggleSampler(idx)">
+                  <div class="ssc-left">
+                    <ChevronDown v-if="expandedSamplers[idx]" :size="16" class="text-slate-400" />
+                    <ChevronRight v-else :size="16" class="text-slate-400" />
+                    <span class="ssc-step-num">Step {{ idx + 1 }}</span>
                     <span class="method-chip" :class="sampler.method.toLowerCase()">{{ sampler.method }}</span>
-                    <span class="sampler-name">{{ sampler.name }}</span>
-                    <span class="sampler-endpoint-preview">{{ sampler.endpoint }}</span>
+                    <span class="ssc-name">{{ sampler.name }}</span>
+                    <span class="ssc-endpoint">{{ sampler.endpoint }}</span>
                   </div>
 
-                  <div class="sampler-actions" @click.stop>
+                  <div class="ssc-actions" @click.stop>
                     <button
                       type="button"
                       class="btn-trash"
                       title="Remove Sampler"
                       @click="removeSampler(idx)"
                     >
-                      <Trash2 :size="13" />
+                      <Trash2 :size="14" />
                     </button>
                   </div>
                 </div>
 
-                <!-- Sampler Detailed Editor Body -->
-                <div v-if="expandedSamplers[idx]" class="sampler-body">
-                  <div class="form-row-2">
-                    <div class="field-group">
-                      <label class="label">Sampler Label</label>
+                <!-- Sampler Body (Spacious, full width) -->
+                <div v-if="expandedSamplers[idx]" class="ssc-body">
+                  <div class="form-grid-2">
+                    <div class="field-group flex-2">
+                      <label class="label">Sampler Label / Description</label>
                       <input v-model="sampler.name" type="text" class="form-input" />
                     </div>
-                    <div class="field-group">
+                    <div class="field-group flex-1">
                       <label class="label">HTTP Method</label>
                       <select v-model="sampler.method" class="form-input">
                         <option value="GET">GET</option>
@@ -948,13 +1021,13 @@ onUnmounted(() => {
                     </div>
                   </div>
 
-                  <div class="field-group mt-2">
-                    <label class="label">Endpoint Path (Support {{ '{' + '{var}' + '}' }})</label>
+                  <div class="field-group mt-3">
+                    <label class="label">API Endpoint Path (Supports variables like {{ '{' + '{sales_order_id}' + '}' }})</label>
                     <input v-model="sampler.endpoint" type="text" class="form-input font-mono" />
                   </div>
 
-                  <!-- Payload editor for non-GET -->
-                  <div v-if="sampler.method !== 'GET'" class="field-group mt-2">
+                  <!-- Request Payload (if non-GET) -->
+                  <div v-if="sampler.method !== 'GET'" class="field-group mt-3">
                     <label class="label">JSON Request Payload</label>
                     <textarea
                       v-model="sampler.payload"
@@ -964,13 +1037,13 @@ onUnmounted(() => {
                     ></textarea>
                   </div>
 
-                  <!-- Correlation & Assertion Options -->
-                  <div class="correlation-box mt-3">
-                    <div class="correlation-header">
-                      <Sparkles :size="13" class="text-purple-600" />
-                      <span class="text-xs font-semibold text-purple-900">Dynamic Response Extraction & JMeter Assertions</span>
+                  <!-- Dynamic Extraction & Assertions (Spacious 3 columns) -->
+                  <div class="correlation-spacious-box mt-3">
+                    <div class="csb-header">
+                      <Sparkles :size="14" class="text-purple-600" />
+                      <span class="csb-title">Dynamic Response Extraction & JMeter Assertions</span>
                     </div>
-                    <div class="correlation-grid mt-2">
+                    <div class="csb-fields-grid mt-2">
                       <div class="field-group">
                         <label class="label">Extract JSON Path</label>
                         <input
@@ -981,7 +1054,7 @@ onUnmounted(() => {
                         />
                       </div>
                       <div class="field-group">
-                        <label class="label">Variable Name</label>
+                        <label class="label">Store into Variable</label>
                         <input
                           v-model="sampler.variable_name"
                           type="text"
@@ -990,11 +1063,11 @@ onUnmounted(() => {
                         />
                       </div>
                       <div class="field-group">
-                        <label class="label">Expected Status</label>
+                        <label class="label">Expected HTTP Status</label>
                         <input
                           v-model.number="sampler.expected_status"
                           type="number"
-                          class="form-input text-xs text-center font-bold"
+                          class="form-input text-xs font-bold text-center"
                           placeholder="200"
                         />
                       </div>
@@ -1006,315 +1079,467 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Right Column: Live Results & JMeter Aggregate Report -->
-        <div class="results-column">
-          <div class="card results-card">
-            <!-- Results Header with Sub-Tabs & Export Controls -->
-            <div class="results-head">
-              <div class="results-tabs">
-                <button
-                  type="button"
-                  class="res-tab-btn"
-                  :class="{ active: selectedTab === 'aggregate' }"
-                  @click="selectedTab = 'aggregate'"
+        <!-- Sticky Bottom Launch Ribbon -->
+        <div class="sticky-launch-ribbon">
+          <div class="slr-left">
+            <span class="slr-plan-title">{{ testPlan.title }}</span>
+            <span class="slr-bullet">·</span>
+            <span class="slr-spec"><strong>{{ testPlan.thread_group.virtual_users }}</strong> Virtual Users</span>
+            <span class="slr-bullet">·</span>
+            <span class="slr-spec"><strong>{{ testPlan.thread_group.duration_sec }}s</strong> Duration</span>
+            <span class="slr-bullet">·</span>
+            <span class="slr-spec"><strong>{{ testPlan.samplers.length }}</strong> Chained Endpoints</span>
+          </div>
+
+          <div class="slr-right">
+            <button
+              v-if="activeRunId || telemetry.aggregate_report.length > 0 || isRunning"
+              type="button"
+              class="btn btn-secondary"
+              @click="setStudioView('results')"
+            >
+              <Activity :size="15" />
+              <span>View Results Dashboard</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-primary btn-launch-big"
+              :disabled="isRunning"
+              @click="handleStartLoadTest"
+            >
+              <Play :size="17" class="fill-current" />
+              <span>Launch Load Test & View Telemetry →</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============================================================== -->
+      <!-- SUB-VIEW 2: DEDICATED FULL-WIDTH RESULTS COCKPIT               -->
+      <!-- ============================================================== -->
+      <div v-else-if="activeStudioView === 'results'" class="results-container">
+        <!-- Results Top Action Bar -->
+        <div class="results-header-card">
+          <div class="rhc-left">
+            <button
+              type="button"
+              class="btn btn-secondary btn-back-to-studio"
+              @click="setStudioView('studio')"
+            >
+              <ArrowLeft :size="15" />
+              <span>Back to Test Studio</span>
+            </button>
+
+            <div class="rhc-title-group">
+              <h2 class="rhc-title">Execution Telemetry: {{ testPlan.title }}</h2>
+              <div class="rhc-status-row">
+                <span
+                  class="run-status-badge"
+                  :class="isRunning ? 'st-running' : 'st-completed'"
                 >
-                  <Activity :size="15" />
-                  <span>Aggregate Report</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="res-tab-btn"
-                  :class="{ active: selectedTab === 'tree' }"
-                  @click="selectedTab = 'tree'"
-                >
-                  <FileText :size="15" />
-                  <span>View Results Tree</span>
-                  <span v-if="telemetry.view_results_tree.length" class="tree-count-badge">
-                    {{ telemetry.view_results_tree.length }}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  class="res-tab-btn ai-diag-tab"
-                  :class="{ active: selectedTab === 'ai_diagnostics' }"
-                  @click="selectedTab = 'ai_diagnostics'"
-                >
-                  <Bot :size="15" />
-                  <span>AI Diagnostics</span>
-                  <span v-if="aiDiagnostics" class="diag-ready-dot"></span>
-                </button>
-              </div>
-
-              <div class="export-actions">
-                <button
-                  type="button"
-                  class="btn-export"
-                  title="Export JMeter Aggregate CSV"
-                  @click="handleDownloadCSV"
-                >
-                  <Download :size="13" />
-                  <span>CSV</span>
-                </button>
-                <button
-                  type="button"
-                  class="btn-export"
-                  title="Open Standalone Printable HTML Dashboard"
-                  @click="handleExportHTML"
-                >
-                  <ExternalLink :size="13" />
-                  <span>HTML Report</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- TAB 1: JMeter Aggregate Report Table -->
-            <div v-if="selectedTab === 'aggregate'" class="tab-panel">
-              <div v-if="telemetry.aggregate_report && telemetry.aggregate_report.length" class="table-responsive">
-                <table class="jmeter-data-table">
-                  <thead>
-                    <tr>
-                      <th class="text-left">Label</th>
-                      <th># Samples</th>
-                      <th>Average</th>
-                      <th>Median</th>
-                      <th>90% Line</th>
-                      <th>95% Line</th>
-                      <th>99% Line</th>
-                      <th>Min</th>
-                      <th>Max</th>
-                      <th>Error %</th>
-                      <th>Throughput</th>
-                      <th>KB/sec</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="row in telemetry.aggregate_report" :key="row.label">
-                      <td class="font-medium text-slate-900 text-left">{{ row.label }}</td>
-                      <td>{{ row.samples }}</td>
-                      <td>{{ row.average_ms }} ms</td>
-                      <td>{{ row.median_ms }} ms</td>
-                      <td>{{ row.p90_ms }} ms</td>
-                      <td>
-                        <span
-                          class="latency-badge"
-                          :class="row.p95_ms > 2000 ? 'lat-high' : row.p95_ms > 500 ? 'lat-med' : 'lat-low'"
-                        >
-                          {{ row.p95_ms }} ms
-                        </span>
-                      </td>
-                      <td>{{ row.p99_ms }} ms</td>
-                      <td>{{ row.min_ms }} ms</td>
-                      <td>{{ row.max_ms }} ms</td>
-                      <td>
-                        <span :class="row.error_pct > 0 ? 'text-rose-600 font-bold' : 'text-emerald-600 font-medium'">
-                          {{ row.error_pct }}%
-                        </span>
-                      </td>
-                      <td class="font-semibold text-slate-800">{{ row.throughput_rps }}/s</td>
-                      <td>{{ row.received_kb_sec }}</td>
-                    </tr>
-
-                    <!-- Total Row -->
-                    <tr class="table-total-row">
-                      <td class="font-bold text-left">TOTAL</td>
-                      <td class="font-bold">{{ telemetry.totals.samples }}</td>
-                      <td class="font-bold">{{ telemetry.totals.average_ms }} ms</td>
-                      <td class="font-bold">{{ telemetry.totals.median_ms }} ms</td>
-                      <td class="font-bold">{{ telemetry.totals.p90_ms }} ms</td>
-                      <td class="font-bold">
-                        <span
-                          class="latency-badge"
-                          :class="telemetry.totals.p95_ms > 2000 ? 'lat-high' : telemetry.totals.p95_ms > 500 ? 'lat-med' : 'lat-low'"
-                        >
-                          {{ telemetry.totals.p95_ms }} ms
-                        </span>
-                      </td>
-                      <td class="font-bold">{{ telemetry.totals.p99_ms }} ms</td>
-                      <td class="font-bold">{{ telemetry.totals.min_ms }} ms</td>
-                      <td class="font-bold">{{ telemetry.totals.max_ms }} ms</td>
-                      <td class="font-bold" :class="telemetry.totals.error_pct > 0 ? 'text-rose-600' : 'text-emerald-600'">
-                        {{ telemetry.totals.error_pct }}%
-                      </td>
-                      <td class="font-bold text-emerald-700">{{ telemetry.totals.throughput_rps }}/s</td>
-                      <td class="font-bold">{{ telemetry.totals.received_kb_sec }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <div v-else class="preflight-card">
-                <div class="preflight-top">
-                  <div class="preflight-icon-box">
-                    <Activity :size="24" class="text-blue-600" />
-                  </div>
-                  <div>
-                    <h4 class="preflight-title">Pre-Flight Execution Readiness</h4>
-                    <p class="preflight-desc">Test plan configured and ready to execute against <strong>pp.localhost:8004</strong></p>
-                  </div>
-                </div>
-
-                <div class="preflight-specs-row">
-                  <div class="preflight-spec-pill">
-                    <span class="psp-lbl">Virtual Users</span>
-                    <span class="psp-val">{{ testPlan.thread_group.virtual_users }} Threads</span>
-                  </div>
-                  <div class="preflight-spec-pill">
-                    <span class="psp-lbl">Ramp & Duration</span>
-                    <span class="psp-val">{{ testPlan.thread_group.ramp_up_sec }}s / {{ testPlan.thread_group.duration_sec }}s</span>
-                  </div>
-                  <div class="preflight-spec-pill">
-                    <span class="psp-lbl">Chained Samplers</span>
-                    <span class="psp-val">{{ testPlan.samplers.length }} Endpoints</span>
-                  </div>
-                </div>
-
-                <div class="preflight-steps-list">
-                  <div class="preflight-steps-title">Chained Request Sequence:</div>
-                  <div class="preflight-steps-scroll">
-                    <div v-for="(s, sIdx) in testPlan.samplers" :key="sIdx" class="preflight-step-item">
-                      <span class="psi-idx">{{ sIdx + 1 }}</span>
-                      <span class="method-chip-mini" :class="s.method.toLowerCase()">{{ s.method }}</span>
-                      <span class="psi-name">{{ s.name }}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="preflight-cta-box">
-                  <button type="button" class="btn btn-primary btn-launch-preflight" @click="handleStartLoadTest">
-                    <Play :size="16" class="fill-current" />
-                    <span>Launch Load Test Now</span>
-                  </button>
-                </div>
+                  <span v-if="isRunning" class="pulse-indicator"></span>
+                  <CheckCircle2 v-else :size="14" />
+                  <span>{{ isRunning ? 'TEST RUNNING IN BACKGROUND' : 'EXECUTION COMPLETED' }}</span>
+                </span>
+                <span class="rhc-run-id">Run ID: {{ activeRunId || 'simulated' }}</span>
+                <span class="rhc-target">Target: pp.localhost:8004</span>
               </div>
             </div>
+          </div>
 
-            <!-- TAB 2: View Results Tree -->
-            <div v-if="selectedTab === 'tree'" class="tab-panel p-0">
-              <div v-if="telemetry.view_results_tree && telemetry.view_results_tree.length" class="tree-container">
-                <!-- Tree Left List -->
-                <div class="tree-sidebar">
-                  <div
-                    v-for="(s, sIdx) in telemetry.view_results_tree"
-                    :key="sIdx"
-                    class="tree-node"
-                    :class="{ active: selectedSample === s }"
-                    @click="selectResultSample(s)"
-                  >
-                    <CheckCircle2 v-if="s.success" :size="14" class="text-emerald-500" />
-                    <XCircle v-else :size="14" class="text-rose-500" />
-                    <div class="node-meta">
-                      <span class="node-name">{{ s.sampler_name }}</span>
-                      <span class="node-details">VU #{{ s.vu_id }} · {{ s.latency_ms }}ms · Status {{ s.status_code }}</span>
-                    </div>
-                  </div>
-                </div>
+          <div class="rhc-actions">
+            <button
+              v-if="isRunning"
+              type="button"
+              class="btn btn-danger"
+              @click="handleStopLoadTest"
+            >
+              <Square :size="14" class="fill-current" />
+              <span>Stop Execution</span>
+            </button>
 
-                <!-- Tree Right Inspector -->
-                <div class="tree-inspector">
-                  <div v-if="selectedSample" class="inspector-card">
-                    <div class="inspector-top">
-                      <div class="top-url">
-                        <span class="method-chip" :class="selectedSample.method.toLowerCase()">{{ selectedSample.method }}</span>
-                        <span class="url-text">{{ selectedSample.url }}</span>
-                      </div>
-                      <span class="status-badge" :class="selectedSample.status_code === 200 ? 'st-success' : 'st-error'">
-                        HTTP {{ selectedSample.status_code }} · {{ selectedSample.latency_ms }} ms
+            <button
+              v-else
+              type="button"
+              class="btn btn-primary"
+              @click="handleStartLoadTest"
+            >
+              <RefreshCw :size="14" />
+              <span>Re-Run Test</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-secondary"
+              @click="handleDownloadCSV"
+            >
+              <Download :size="14" />
+              <span>Export CSV</span>
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-secondary"
+              @click="handleExportHTML"
+            >
+              <ExternalLink :size="14" />
+              <span>HTML Dashboard</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Live Progress Bar when Running -->
+        <div v-if="isRunning" class="live-progress-card mt-3">
+          <div class="lpc-header">
+            <span class="lpc-label">Executing Concurrent Thread Cycles:</span>
+            <span class="lpc-time">{{ telemetry.elapsed_sec }}s elapsed / {{ testPlan.thread_group.duration_sec }}s duration</span>
+          </div>
+          <div class="lpc-bar-track">
+            <div
+              class="lpc-bar-fill"
+              :style="{ width: Math.min(100, Math.round((telemetry.elapsed_sec / (testPlan.thread_group.duration_sec || 30)) * 100)) + '%' }"
+            ></div>
+          </div>
+        </div>
+
+        <!-- 5 Spacious Live KPI Metric Cards -->
+        <div class="results-kpi-grid mt-4">
+          <!-- Card 1: Virtual Users -->
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">ACTIVE VIRTUAL USERS</span>
+              <div class="kpi-icon icon-blue">
+                <Layers :size="16" />
+              </div>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-number">{{ telemetry.active_vus }}</span>
+              <span class="kpi-sub">/ {{ testPlan.thread_group.virtual_users }} VUs</span>
+            </div>
+            <div class="kpi-footer">
+              <span v-if="isRunning" class="pulse-indicator-inline"></span>
+              <span>{{ isRunning ? 'Spawning concurrent threads' : 'Threads complete' }}</span>
+            </div>
+          </div>
+
+          <!-- Card 2: Throughput -->
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">THROUGHPUT</span>
+              <div class="kpi-icon icon-emerald">
+                <Activity :size="16" />
+              </div>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-number">{{ telemetry.throughput_rps }}</span>
+              <span class="kpi-unit">req/sec</span>
+            </div>
+            <div class="kpi-footer">
+              <span>{{ telemetry.total_samples }} total requests completed</span>
+            </div>
+          </div>
+
+          <!-- Card 3: Average Latency -->
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">AVG RESPONSE TIME</span>
+              <div class="kpi-icon icon-indigo">
+                <Clock :size="16" />
+              </div>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-number">{{ telemetry.totals.average_ms }}</span>
+              <span class="kpi-unit">ms</span>
+            </div>
+            <div class="kpi-footer">
+              <span>95th Percentile: <strong>{{ telemetry.totals.p95_ms }} ms</strong></span>
+            </div>
+          </div>
+
+          <!-- Card 4: Error Rate -->
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">ERROR RATE</span>
+              <div class="kpi-icon" :class="telemetry.totals.error_pct > 0 ? 'icon-rose' : 'icon-slate'">
+                <AlertTriangle :size="16" />
+              </div>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-number" :class="telemetry.totals.error_pct > 0 ? 'text-rose-600' : 'text-slate-800'">
+                {{ telemetry.totals.error_pct }}
+              </span>
+              <span class="kpi-unit">%</span>
+            </div>
+            <div class="kpi-footer">
+              <span>{{ telemetry.totals.error_pct === 0 ? 'Zero assertion failures' : 'HTTP/Assertion errors logged' }}</span>
+            </div>
+          </div>
+
+          <!-- Card 5: Server Saturation -->
+          <div class="kpi-card">
+            <div class="kpi-header">
+              <span class="kpi-title">SERVER UTILIZATION</span>
+              <div class="kpi-icon icon-purple">
+                <Cpu :size="16" />
+              </div>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-number">{{ telemetry.resources.cpu_pct }}%</span>
+              <span class="kpi-unit">CPU</span>
+            </div>
+            <div class="kpi-footer">
+              <span>RAM: {{ telemetry.resources.ram_pct }}% · DB Conns: {{ telemetry.resources.active_db_connections }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Full-Width Results Card & Tabs -->
+        <div class="card full-results-card mt-4">
+          <div class="frc-head">
+            <div class="frc-tabs">
+              <button
+                type="button"
+                class="frc-tab-btn"
+                :class="{ active: selectedTab === 'aggregate' }"
+                @click="selectedTab = 'aggregate'"
+              >
+                <Activity :size="15" />
+                <span>JMeter Aggregate Report</span>
+              </button>
+
+              <button
+                type="button"
+                class="frc-tab-btn"
+                :class="{ active: selectedTab === 'tree' }"
+                @click="selectedTab = 'tree'"
+              >
+                <FileText :size="15" />
+                <span>View Results Tree</span>
+                <span v-if="telemetry.view_results_tree.length" class="tree-badge">
+                  {{ telemetry.view_results_tree.length }}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                class="frc-tab-btn ai-tab"
+                :class="{ active: selectedTab === 'ai_diagnostics' }"
+                @click="selectedTab = 'ai_diagnostics'"
+              >
+                <Bot :size="15" />
+                <span>AI Diagnostics & Bottlenecks</span>
+                <span v-if="aiDiagnostics" class="diag-ready-dot"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Tab 1: Full-Width JMeter Aggregate Report Table -->
+          <div v-if="selectedTab === 'aggregate'" class="frc-panel">
+            <div v-if="telemetry.aggregate_report && telemetry.aggregate_report.length" class="table-responsive">
+              <table class="jmeter-data-table">
+                <thead>
+                  <tr>
+                    <th class="text-left">Label</th>
+                    <th># Samples</th>
+                    <th>Average</th>
+                    <th>Median</th>
+                    <th>90% Line</th>
+                    <th>95% Line</th>
+                    <th>99% Line</th>
+                    <th>Min</th>
+                    <th>Max</th>
+                    <th>Error %</th>
+                    <th>Throughput</th>
+                    <th>KB/sec</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in telemetry.aggregate_report" :key="row.label">
+                    <td class="font-medium text-slate-900 text-left">{{ row.label }}</td>
+                    <td>{{ row.samples }}</td>
+                    <td>{{ row.average_ms }} ms</td>
+                    <td>{{ row.median_ms }} ms</td>
+                    <td>{{ row.p90_ms }} ms</td>
+                    <td>
+                      <span
+                        class="latency-badge"
+                        :class="row.p95_ms > 2000 ? 'lat-high' : row.p95_ms > 500 ? 'lat-med' : 'lat-low'"
+                      >
+                        {{ row.p95_ms }} ms
                       </span>
-                    </div>
+                    </td>
+                    <td>{{ row.p99_ms }} ms</td>
+                    <td>{{ row.min_ms }} ms</td>
+                    <td>{{ row.max_ms }} ms</td>
+                    <td>
+                      <span :class="row.error_pct > 0 ? 'text-rose-600 font-bold' : 'text-emerald-600 font-medium'">
+                        {{ row.error_pct }}%
+                      </span>
+                    </td>
+                    <td class="font-semibold text-slate-800">{{ row.throughput_rps }}/s</td>
+                    <td>{{ row.received_kb_sec }}</td>
+                  </tr>
 
-                    <div class="inspector-section">
-                      <div class="section-label">Request Payload Sent</div>
-                      <pre class="code-block">{{ selectedSample.request_payload || '(Empty Body)' }}</pre>
-                    </div>
+                  <!-- Total Summary Row -->
+                  <tr class="table-total-row">
+                    <td class="font-bold text-left">TOTAL</td>
+                    <td class="font-bold">{{ telemetry.totals.samples }}</td>
+                    <td class="font-bold">{{ telemetry.totals.average_ms }} ms</td>
+                    <td class="font-bold">{{ telemetry.totals.median_ms }} ms</td>
+                    <td class="font-bold">{{ telemetry.totals.p90_ms }} ms</td>
+                    <td class="font-bold">
+                      <span
+                        class="latency-badge"
+                        :class="telemetry.totals.p95_ms > 2000 ? 'lat-high' : telemetry.totals.p95_ms > 500 ? 'lat-med' : 'lat-low'"
+                      >
+                        {{ telemetry.totals.p95_ms }} ms
+                      </span>
+                    </td>
+                    <td class="font-bold">{{ telemetry.totals.p99_ms }} ms</td>
+                    <td class="font-bold">{{ telemetry.totals.min_ms }} ms</td>
+                    <td class="font-bold">{{ telemetry.totals.max_ms }} ms</td>
+                    <td class="font-bold" :class="telemetry.totals.error_pct > 0 ? 'text-rose-600' : 'text-emerald-600'">
+                      {{ telemetry.totals.error_pct }}%
+                    </td>
+                    <td class="font-bold text-emerald-700">{{ telemetry.totals.throughput_rps }}/s</td>
+                    <td class="font-bold">{{ telemetry.totals.received_kb_sec }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
-                    <div class="inspector-section">
-                      <div class="section-label">Response Body Preview</div>
-                      <pre class="code-block">{{ selectedSample.response_preview || '(No content)' }}</pre>
-                    </div>
+            <div v-else class="empty-state-card">
+              <Activity :size="40" class="text-slate-300" />
+              <h4 class="empty-title">Waiting for Load Test Execution</h4>
+              <p class="empty-desc">Click "Re-Run Test" above or return to the Test Studio to launch concurrent threads.</p>
+            </div>
+          </div>
 
-                    <div v-if="selectedSample.error" class="inspector-section">
-                      <div class="section-label text-rose-600">Error / Assertion Exception</div>
-                      <pre class="code-block error-block">{{ selectedSample.error }}</pre>
-                    </div>
-                  </div>
-                  <div v-else class="inspector-empty">
-                    Select a request from the left tree to inspect HTTP details.
+          <!-- Tab 2: View Results Tree -->
+          <div v-if="selectedTab === 'tree'" class="frc-panel p-0">
+            <div v-if="telemetry.view_results_tree && telemetry.view_results_tree.length" class="tree-container">
+              <!-- Tree Left List -->
+              <div class="tree-sidebar">
+                <div
+                  v-for="(s, sIdx) in telemetry.view_results_tree"
+                  :key="sIdx"
+                  class="tree-node"
+                  :class="{ active: selectedSample === s }"
+                  @click="selectResultSample(s)"
+                >
+                  <CheckCircle2 v-if="s.success" :size="14" class="text-emerald-500" />
+                  <XCircle v-else :size="14" class="text-rose-500" />
+                  <div class="node-meta">
+                    <span class="node-name">{{ s.sampler_name }}</span>
+                    <span class="node-details">VU #{{ s.vu_id }} · {{ s.latency_ms }}ms · Status {{ s.status_code }}</span>
                   </div>
                 </div>
               </div>
 
-              <div v-else class="empty-state-card">
-                <FileText :size="40" class="text-slate-300" />
-                <h4 class="empty-title">No Requests in Results Tree</h4>
-                <p class="empty-desc">Individual requests will appear here as Virtual User threads execute HTTP samplers.</p>
+              <!-- Tree Right Inspector -->
+              <div class="tree-inspector">
+                <div v-if="selectedSample" class="inspector-card">
+                  <div class="inspector-top">
+                    <div class="top-url">
+                      <span class="method-chip" :class="selectedSample.method.toLowerCase()">{{ selectedSample.method }}</span>
+                      <span class="url-text">{{ selectedSample.url }}</span>
+                    </div>
+                    <span class="status-badge" :class="selectedSample.status_code === 200 ? 'st-success' : 'st-error'">
+                      HTTP {{ selectedSample.status_code }} · {{ selectedSample.latency_ms }} ms
+                    </span>
+                  </div>
+
+                  <div class="inspector-section">
+                    <div class="section-label">Request Payload Sent</div>
+                    <pre class="code-block">{{ selectedSample.request_payload || '(Empty Body)' }}</pre>
+                  </div>
+
+                  <div class="inspector-section">
+                    <div class="section-label">Response Body Preview</div>
+                    <pre class="code-block">{{ selectedSample.response_preview || '(No content)' }}</pre>
+                  </div>
+
+                  <div v-if="selectedSample.error" class="inspector-section">
+                    <div class="section-label text-rose-600">Error / Assertion Exception</div>
+                    <pre class="code-block error-block">{{ selectedSample.error }}</pre>
+                  </div>
+                </div>
+                <div v-else class="inspector-empty">
+                  Select a request from the left tree to inspect HTTP details.
+                </div>
               </div>
             </div>
 
-            <!-- TAB 3: AI Diagnostics & Root Cause Analysis -->
-            <div v-if="selectedTab === 'ai_diagnostics'" class="tab-panel">
-              <div v-if="aiDiagnostics" class="diagnostics-view">
-                <!-- Verdict Header Card -->
-                <div class="verdict-banner" :class="'verdict-' + aiDiagnostics.verdict.toLowerCase()">
-                  <div class="verdict-left">
-                    <div class="verdict-badge">{{ aiDiagnostics.verdict }}</div>
-                    <div class="verdict-summary">{{ aiDiagnostics.summary }}</div>
-                  </div>
-                  <div class="verdict-capacity">
-                    <span class="cap-label">Safe Concurrency Capacity</span>
-                    <span class="cap-val">{{ aiDiagnostics.safe_capacity_users }} Concurrent VUs</span>
-                  </div>
-                </div>
+            <div v-else class="empty-state-card">
+              <FileText :size="40" class="text-slate-300" />
+              <h4 class="empty-title">No Requests in Results Tree</h4>
+              <p class="empty-desc">Individual requests will appear here as Virtual User threads execute HTTP samplers.</p>
+            </div>
+          </div>
 
-                <!-- Findings Cards -->
-                <div class="diag-section-title">Diagnostic Findings & Bottlenecks</div>
-                <div class="findings-list">
-                  <div
-                    v-for="(f, fIdx) in aiDiagnostics.findings"
-                    :key="fIdx"
-                    class="finding-card"
-                    :class="'sev-' + f.severity.toLowerCase()"
-                  >
-                    <div class="finding-top">
-                      <span class="finding-type">{{ f.type }}</span>
-                      <span class="sev-badge">{{ f.severity }}</span>
-                    </div>
-                    <p class="finding-msg">{{ f.message }}</p>
-                    <div class="finding-impact">
-                      <strong>Impact:</strong> {{ f.impact }}
-                    </div>
-                  </div>
+          <!-- Tab 3: AI Diagnostics & Root Cause Analysis -->
+          <div v-if="selectedTab === 'ai_diagnostics'" class="frc-panel">
+            <div v-if="aiDiagnostics" class="diagnostics-view">
+              <!-- Verdict Header Card -->
+              <div class="verdict-banner" :class="'verdict-' + aiDiagnostics.verdict.toLowerCase()">
+                <div class="verdict-left">
+                  <div class="verdict-badge">{{ aiDiagnostics.verdict }}</div>
+                  <div class="verdict-summary">{{ aiDiagnostics.summary }}</div>
                 </div>
-
-                <!-- Recommendations -->
-                <div class="diag-section-title mt-4">Actionable Recommendations</div>
-                <div class="recs-box">
-                  <ul class="recs-list">
-                    <li v-for="(rec, rIdx) in aiDiagnostics.recommendations" :key="rIdx" class="rec-item">
-                      <CheckCircle2 :size="15" class="text-indigo-600 mt-0.5 shrink-0" />
-                      <span>{{ rec }}</span>
-                    </li>
-                  </ul>
+                <div class="verdict-capacity">
+                  <span class="cap-label">Safe Concurrency Capacity</span>
+                  <span class="cap-val">{{ aiDiagnostics.safe_capacity_users }} Concurrent VUs</span>
                 </div>
               </div>
 
-              <div v-else class="empty-state-card">
-                <Bot :size="40" class="text-purple-300" />
-                <h4 class="empty-title">AI Diagnostics Ready</h4>
-                <p class="empty-desc">
-                  Run a load test, or click below to analyze current execution metrics for database locks, worker starvation, and p95 latency bottlenecks.
-                </p>
-                <button
-                  type="button"
-                  class="btn btn-primary mt-2"
-                  :disabled="isLoadingDiagnostics || !activeRunId"
-                  @click="fetchAIDiagnostics(activeRunId)"
+              <!-- Findings Cards -->
+              <div class="diag-section-title">Diagnostic Findings & Bottlenecks</div>
+              <div class="findings-list">
+                <div
+                  v-for="(f, fIdx) in aiDiagnostics.findings"
+                  :key="fIdx"
+                  class="finding-card"
+                  :class="'sev-' + f.severity.toLowerCase()"
                 >
-                  <Sparkles :size="15" />
-                  <span>{{ isLoadingDiagnostics ? 'Analyzing Telemetry...' : 'Analyze Run Telemetry' }}</span>
-                </button>
+                  <div class="finding-top">
+                    <span class="finding-type">{{ f.type }}</span>
+                    <span class="sev-badge">{{ f.severity }}</span>
+                  </div>
+                  <p class="finding-msg">{{ f.message }}</p>
+                  <div class="finding-impact">
+                    <strong>Impact:</strong> {{ f.impact }}
+                  </div>
+                </div>
               </div>
+
+              <!-- Recommendations -->
+              <div class="diag-section-title mt-4">Actionable Recommendations</div>
+              <div class="recs-box">
+                <ul class="recs-list">
+                  <li v-for="(rec, rIdx) in aiDiagnostics.recommendations" :key="rIdx" class="rec-item">
+                    <CheckCircle2 :size="15" class="text-indigo-600 mt-0.5 shrink-0" />
+                    <span>{{ rec }}</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div v-else class="empty-state-card">
+              <Bot :size="40" class="text-purple-300" />
+              <h4 class="empty-title">AI Diagnostics Ready</h4>
+              <p class="empty-desc">
+                Run a load test, or click below to analyze current execution metrics for database locks, worker starvation, and p95 latency bottlenecks.
+              </p>
+              <button
+                type="button"
+                class="btn btn-primary mt-2"
+                :disabled="isLoadingDiagnostics || !activeRunId"
+                @click="fetchAIDiagnostics(activeRunId)"
+              >
+                <Sparkles :size="15" />
+                <span>{{ isLoadingDiagnostics ? 'Analyzing Telemetry...' : 'Analyze Run Telemetry' }}</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1897,71 +2122,951 @@ onUnmounted(() => {
   border: 1px solid #fecaca;
 }
 
-/* --- Sticky Cockpit Command Bar --- */
-.cockpit-command-bar {
-  position: sticky;
-  top: 0;
-  z-index: 35;
+/* --- Studio Container (Spacious, Clean, Friendly) --- */
+.studio-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1280px;
+  margin: 0 auto;
+  width: 100%;
+  padding-bottom: 90px;
+}
+
+/* Studio Header Card */
+.studio-header-card {
   display: flex;
   justify-content: space-between;
   align-items: center;
   background: #ffffff;
-  padding: 12px 18px;
-  border: 1px solid #cbd5e1;
+  padding: 20px 24px;
+  border: 1px solid #e2e8f0;
   border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
-.ccb-left {
+.shc-left {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 4px;
 }
-.ccb-title-group {
+.shc-badge-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.ccb-title {
+.studio-mode-pill {
+  font-size: 0.675rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 6px;
+  border: 1px solid #bfdbfe;
+}
+.target-indicator-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.725rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 600;
+  padding: 2px 8px;
+  background: #ecfdf5;
+  color: #065f46;
+  border-radius: 6px;
+  border: 1px solid #a7f3d0;
+}
+.studio-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+  margin: 2px 0 0 0;
+}
+.studio-desc {
+  font-size: 0.8125rem;
+  color: #64748b;
+  margin: 0;
+  max-width: 650px;
+}
+.shc-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.btn-view-results {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: #f8fafc;
+  color: #2563eb;
+  border: 1px solid #bfdbfe;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-view-results:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+}
+.btn-view-results-running {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #86efac;
+}
+.btn-launch-primary {
+  padding: 9px 18px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  border: 1px solid #1d4ed8;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
+}
+.btn-launch-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
+}
+
+/* Step Cards */
+.step-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+}
+.step-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid #f1f5f9;
+  background: #ffffff;
+}
+.step-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.step-number-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #0f172a;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.8125rem;
+  flex-shrink: 0;
+}
+.step-title {
   font-size: 0.95rem;
   font-weight: 700;
   color: #0f172a;
   margin: 0;
 }
-.ccb-stats-chips {
+.step-subtitle {
+  font-size: 0.775rem;
+  color: #64748b;
+  margin: 2px 0 0 0;
+}
+.step-card-body {
+  padding: 20px;
+}
+
+/* Scenario Mode Toggle */
+.scenario-mode-toggle {
+  display: flex;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 8px;
+  gap: 2px;
+}
+.mode-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 0.775rem;
+  font-weight: 600;
+  color: #64748b;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.mode-toggle-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.mode-toggle-btn.ai-mode-btn.active {
+  color: #7c3aed;
+}
+
+/* Templates Spacious Grid */
+.templates-spacious-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+.tpl-spacious-card {
+  padding: 16px;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  flex-direction: column;
+}
+.tpl-spacious-card:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+.tpl-spacious-card.selected {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 1px #2563eb;
+}
+.tsc-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.tsc-radio {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tpl-spacious-card.selected .tsc-radio {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+.tsc-badge {
+  font-size: 0.675rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #475569;
+}
+.tsc-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+.tsc-desc {
+  font-size: 0.775rem;
+  color: #64748b;
+  margin: 4px 0 12px 0;
+  flex: 1;
+  line-height: 1.4;
+}
+.tsc-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.725rem;
+  color: #64748b;
+  border-top: 1px solid #f1f5f9;
+  padding-top: 8px;
+}
+.tsc-dot { color: #cbd5e1; }
+
+/* AI Spacious Synthesizer */
+.ai-spacious-synthesizer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ai-prompt-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-prompt-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #334155;
+}
+.ai-input-action-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.ai-spacious-textarea {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  outline: none;
+  font-family: inherit;
+  resize: vertical;
+}
+.ai-spacious-textarea:focus {
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.15);
+}
+.btn-ai-synthesize-large {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(124, 58, 237, 0.25);
+}
+.btn-ai-synthesize-large:hover:not(:disabled) {
+  opacity: 0.95;
+  transform: translateY(-1px);
+}
+.quick-prompts-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.qp-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+}
+.qp-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.qp-pill {
+  font-size: 0.725rem;
+  padding: 4px 10px;
+  background: #f8fafc;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.qp-pill:hover {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border-color: #ddd6fe;
+}
+.ai-result-deck {
+  background: #fbfbfe;
+  border: 1px solid #ddd6fe;
+  border-radius: 10px;
+  padding: 14px;
+}
+.deck-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.deck-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deck-tag {
+  font-size: 0.725rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+}
+.deck-doctype-badge {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #7c3aed;
+  color: #ffffff;
+}
+.deck-endpoint-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+.deck-payload-box {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.payload-box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+.pbh-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #334155;
+}
+.deck-code-block {
+  margin: 0;
+  padding: 12px 14px;
+  background: #0f172a;
+  color: #38bdf8;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  max-height: 200px;
+  overflow-y: auto;
+  line-height: 1.45;
+}
+
+/* Concurrency Slider & Params */
+.vu-slider-control-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.vu-slider-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.vsh-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.vsh-value {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #2563eb;
+}
+.vu-range-slider {
+  width: 100%;
+  height: 6px;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+.vu-presets-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vp-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+}
+.vp-buttons {
+  display: flex;
+  gap: 6px;
+}
+.vp-btn {
+  padding: 4px 10px;
+  font-size: 0.725rem;
+  font-weight: 600;
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.vp-btn:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+.vp-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+}
+.concurrency-params-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.param-tile {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+}
+.param-tile-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.param-tile-label {
+  font-size: 0.675rem;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.03em;
+}
+.param-input-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.param-num-input {
+  width: 90px;
+  padding: 6px 10px;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  outline: none;
+}
+.param-num-input:focus {
+  border-color: #2563eb;
+}
+.param-unit {
+  font-size: 0.775rem;
+  color: #64748b;
+  font-weight: 500;
+}
+.param-hint {
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+.secondary-params-row {
+  display: flex;
+  gap: 20px;
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
+}
+.sec-param-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sec-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #334155;
+}
+.sec-select, .sec-input {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  outline: none;
+}
+
+/* Spacious Samplers */
+.spacious-samplers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.spacious-sampler-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #ffffff;
+}
+.ssc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background: #f8fafc;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 1px solid #f1f5f9;
+}
+.ssc-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ssc-step-num {
+  font-size: 0.775rem;
+  font-weight: 700;
+  color: #64748b;
+}
+.ssc-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.ssc-endpoint {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  color: #64748b;
+  margin-left: 8px;
+}
+.ssc-body {
+  padding: 16px 20px;
+}
+.correlation-spacious-box {
+  background: #fbfbfe;
+  border: 1px solid #ddd6fe;
+  border-radius: 8px;
+  padding: 14px;
+}
+.csb-header {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.ccb-chip {
-  font-size: 0.725rem;
-  padding: 2px 7px;
-  background: #f1f5f9;
-  color: #334155;
-  border-radius: 4px;
-  border: 1px solid #e2e8f0;
+.csb-title {
+  font-size: 0.775rem;
+  font-weight: 700;
+  color: #6d28d9;
 }
-.ccb-chip.ccb-target {
-  font-family: 'JetBrains Mono', monospace;
-  background: #ecfdf5;
-  color: #065f46;
-  border-color: #a7f3d0;
+.csb-fields-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 140px;
+  gap: 12px;
 }
-.ccb-right {
+
+/* Sticky Bottom Launch Ribbon */
+.sticky-launch-ribbon {
+  position: fixed;
+  bottom: 0;
+  left: 250px;
+  right: 0;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid #e2e8f0;
+  padding: 14px 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 45;
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.04);
+}
+.slr-left {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-shrink: 0;
 }
-.btn-run-large {
-  padding: 9px 18px;
-  font-size: 0.85rem;
-  font-weight: 700;
-  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.35);
+.slr-plan-title {
+  font-size: 0.875rem;
+  font-weight: 800;
+  color: #0f172a;
 }
-.btn-run-large:hover {
+.slr-bullet { color: #94a3b8; }
+.slr-spec {
+  font-size: 0.8125rem;
+  color: #475569;
+}
+.slr-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.btn-launch-big {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 22px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  color: #ffffff;
+  border: 1px solid #1d4ed8;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+}
+.btn-launch-big:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.45);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.45);
+}
+
+/* --- Results Container (Spacious Full-Width Cockpit) --- */
+.results-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1400px;
+  margin: 0 auto;
+  width: 100%;
+}
+.results-header-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #ffffff;
+  padding: 16px 22px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.rhc-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.btn-back-to-studio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border-radius: 8px;
+}
+.rhc-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rhc-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+}
+.rhc-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.run-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.675rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+  letter-spacing: 0.04em;
+}
+.run-status-badge.st-running {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+.run-status-badge.st-completed {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+.rhc-run-id, .rhc-target {
+  font-size: 0.725rem;
+  color: #64748b;
+  font-family: 'JetBrains Mono', monospace;
+}
+.rhc-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Live Progress Card */
+.live-progress-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+.lpc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.lpc-label { color: #334155; }
+.lpc-time {
+  color: #2563eb;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+}
+.lpc-bar-track {
+  width: 100%;
+  height: 8px;
+  background: #f1f5f9;
+  border-radius: 9999px;
+  overflow: hidden;
+}
+.lpc-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #2563eb 0%, #10b981 100%);
+  border-radius: 9999px;
+  transition: width 0.8s ease;
+}
+
+/* Results KPI Grid (Full Width) */
+.results-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+}
+.kpi-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  transition: all 0.2s ease;
+}
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+  border-color: #cbd5e1;
+}
+.kpi-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.kpi-title {
+  font-size: 0.675rem;
+  font-weight: 700;
+  color: #64748b;
+  letter-spacing: 0.03em;
+}
+.kpi-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kpi-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.kpi-number {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+.kpi-sub, .kpi-unit {
+  font-size: 0.8125rem;
+  color: #64748b;
+  font-weight: 600;
+}
+.kpi-footer {
+  font-size: 0.725rem;
+  color: #64748b;
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.pulse-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  animation: pulse 1.2s infinite;
+}
+.pulse-indicator-inline {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2563eb;
+  animation: pulse 1.2s infinite;
+}
+
+/* Full Results Card & Tabs */
+.full-results-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  min-height: 520px;
+}
+.frc-head {
+  padding: 10px 18px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+}
+.frc-tabs {
+  display: flex;
+  gap: 6px;
+}
+.frc-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #475569;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.frc-tab-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+.frc-tab-btn.active {
+  background: #0f172a;
+  color: #ffffff;
+}
+.frc-tab-btn.ai-tab.active {
+  background: #7c3aed;
+  color: #ffffff;
+}
+.tree-badge {
+  font-size: 0.65rem;
+  padding: 1px 6px;
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+}
+.frc-panel {
+  padding: 0;
 }
 
 /* --- Buttons --- */
