@@ -531,6 +531,15 @@ onMounted(() => {
   if (route.query && route.query.view === 'results') {
     activeStudioView.value = 'results'
   }
+  if (route.query && route.query.users) {
+    const u = parseInt(route.query.users)
+    if (u > 0) {
+      testPlan.value.thread_group.virtual_users = u
+    }
+  }
+  if (route.query && route.query.from_prereq) {
+    statusMessage.value = `✓ Prerequisites verified: Target environment is configured and ready for ${testPlan.value.thread_group.virtual_users} concurrent users.`
+  }
   loadTemplates()
   handleLoadDiscovery()
 })

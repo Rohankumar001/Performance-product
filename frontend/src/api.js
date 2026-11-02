@@ -47,6 +47,14 @@ export const api = {
   deleteConnection: (name) => callApi('connections.delete_connection', { name }),
   ensureLocalAdminKeys: () => callApi('connections.ensure_local_admin_keys'),
 
+  // System Prerequisites & Test Data Provisioning
+  checkPrerequisites: (scenario, target_users, connection_name) =>
+    callApi('prerequisites.check_prerequisites', { scenario, target_users, connection_name }),
+  provisionPrerequisites: (scenario, target_users, connection_name) =>
+    callApi('prerequisites.provision_prerequisites', { scenario, target_users, connection_name }),
+  cleanupPrerequisites: (connection_name) =>
+    callApi('prerequisites.cleanup_prerequisites', { connection_name }),
+
   // JMeter-Style Load Testing & Complete Suite
   getLoadTestTemplates: () => callApi('load_test.get_templates'),
   listLoadTestPlans: () => callApi('load_test.list_plans'),

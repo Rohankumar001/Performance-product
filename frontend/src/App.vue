@@ -6,6 +6,7 @@ import {
   Server,
   FileText,
   PlayCircle,
+  CheckSquare,
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -13,6 +14,7 @@ const router = useRouter()
 
 const navItems = [
   { name: 'Connections', path: '/connections', icon: Server },
+  { name: 'Test Prerequisites', path: '/prerequisites', icon: CheckSquare },
   { name: 'Load Testing', path: '/load-test', icon: PlayCircle },
   { name: 'Readiness Report', path: '/reports', icon: FileText },
 ]
@@ -20,6 +22,7 @@ const navItems = [
 const currentTitle = computed(() => {
   const p = route.path
   if (p.startsWith('/connections')) return 'Connection & Source Setup Wizard'
+  if (p.startsWith('/prerequisites')) return 'Test Prerequisites & Data Seeding'
   if (p.startsWith('/load-test')) return 'JMeter Load Test & Performance Cockpit'
   if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
   return 'PerfProof'
@@ -33,6 +36,7 @@ const appPills = ref([])
 const currentSubtitle = computed(() => {
   const p = route.path
   if (p.startsWith('/connections')) return 'Configure & verify target ERPNext/Frappe instances and source code'
+  if (p.startsWith('/prerequisites')) return 'Inspect system prerequisites, generate virtual test users, and seed master catalogs'
   if (p.startsWith('/load-test')) return 'Virtual Users, HTTP Request Samplers, Dynamic Correlation & Aggregate Reports'
   if (p.startsWith('/reports')) return 'Executive Go-Live Readiness Verdict & Benchmark Comparison'
   return `Target: ${siteDomain.value} · Environment: ${activeEnv.value}`

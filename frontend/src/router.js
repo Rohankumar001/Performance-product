@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Connections from './pages/Connections.vue'
+import Prerequisites from './pages/Prerequisites.vue'
 import LoadTest from './pages/LoadTest.vue'
 import Runs from './pages/Runs.vue'
 import RunLive from './pages/RunLive.vue'
@@ -9,6 +10,7 @@ import Settings from './pages/Settings.vue'
 const routes = [
   { path: '/', redirect: '/connections' },
   { path: '/connections', name: 'Connections', component: Connections },
+  { path: '/prerequisites', name: 'Prerequisites', component: Prerequisites },
   { path: '/load-test', name: 'LoadTest', component: LoadTest },
   { path: '/runs', name: 'Runs', component: Runs },
   { path: '/runs/:name', name: 'RunLive', component: RunLive },
