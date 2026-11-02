@@ -39,9 +39,6 @@ export async function callApi(method, args = {}) {
 }
 
 export const api = {
-  // Overview
-  getOverview: () => callApi('dashboard.get_overview'),
-
   // Connections & Source Setup Wizard
   listConnections: () => callApi('connections.list_connections'),
   getConnection: (name) => callApi('connections.get_connection', { name }),
@@ -63,12 +60,6 @@ export const api = {
   exportRunHTML: (run_id) => callApi('load_test.export_run_html', { run_id }),
   generateAIPlan: (prompt) => callApi('load_test.generate_ai_plan', { prompt }),
   getAIDiagnostics: (run_id) => callApi('load_test.get_ai_diagnostics', { run_id }),
-
-  // Scanner
-  getScan: (name) => callApi('dashboard.get_scan', { name }),
-  runScan: (env) => callApi('dashboard.run_scan', { env }),
-  scanDump: (db) => callApi('dashboard.scan_dump', { db }),
-  getRiskMap: (scan) => callApi('dashboard.get_risk_map', { scan }),
 
   // Scenarios
   listScenarios: () => callApi('dashboard.list_scenarios'),

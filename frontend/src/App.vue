@@ -4,8 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import {
   Server,
-  LayoutGrid,
-  Search,
   FileText,
   Zap,
   PlayCircle,
@@ -17,9 +15,7 @@ const router = useRouter()
 const navItems = [
   { name: 'Connections', path: '/connections', icon: Server },
   { name: 'Load Testing', path: '/load-test', icon: PlayCircle },
-  { name: 'Overview', path: '/overview', icon: LayoutGrid },
   { name: 'Pipeline & Splitter', path: '/pipeline', icon: Zap },
-  { name: 'Scanner & Risk Map', path: '/scanner', icon: Search },
   { name: 'Readiness Report', path: '/reports', icon: FileText },
 ]
 
@@ -28,9 +24,8 @@ const currentTitle = computed(() => {
   if (p.startsWith('/connections')) return 'Connection & Source Setup Wizard'
   if (p.startsWith('/load-test')) return 'JMeter Load Test & Performance Cockpit'
   if (p.startsWith('/pipeline')) return 'Autonomous Pipeline & Dynamic Load Splitter'
-  if (p.startsWith('/scanner')) return 'Customization Scanner & Module Risk Map'
   if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
-  return 'Overview'
+  return 'PerfProof'
 })
 
 const siteDomain = ref('Not Connected')
@@ -43,7 +38,6 @@ const currentSubtitle = computed(() => {
   if (p.startsWith('/connections')) return 'Configure & verify target ERPNext/Frappe instances and source code'
   if (p.startsWith('/load-test')) return 'Virtual Users, HTTP Request Samplers, Dynamic Correlation & Aggregate Reports'
   if (p.startsWith('/pipeline')) return 'Autonomous Concurrency Load Splitter & Stepped Verification'
-  if (p.startsWith('/scanner')) return 'Static AST Code Analysis, DocType Risk Map, and Vulnerability Scanner'
   if (p.startsWith('/reports')) return 'Executive Go-Live Readiness Verdict & Benchmark Comparison'
   return `Target: ${siteDomain.value} · Environment: ${activeEnv.value}`
 })
@@ -111,7 +105,7 @@ function compareRuns() {
           <RouterLink
             :to="item.path"
             class="nav-link"
-            :class="{ active: route.path === item.path || (item.path !== '/overview' && route.path.startsWith(item.path)) }"
+            :class="{ active: route.path === item.path || route.path.startsWith(item.path) }"
           >
             <div class="nav-link-content">
               <component :is="item.icon" :size="16" />
@@ -147,7 +141,6 @@ function compareRuns() {
             <span class="health-dot-offline"></span>
             Not Connected
           </span>
-          <button class="btn-white" @click="router.push('/scanner')">Scan Codebase</button>
           <button class="btn-blue" @click="triggerNewLoadTest">Launch Load Test</button>
         </div>
       </header>
