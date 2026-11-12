@@ -40,7 +40,8 @@ import {
   HelpCircle,
   ExternalLink,
   Copy,
-  Settings
+  Settings,
+  Globe
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -527,6 +528,71 @@ function addDocTypeSampler(dt) {
   setTimeout(() => { statusMessage.value = '' }, 3000)
 }
 
+// Distributed Fleet & MariaDB Slow Query Explainer State
+const workerNodes = ref([])
+const isFleetLoading = ref(false)
+const slowQueriesList = ref([])
+const isSlowQueriesLoading = ref(false)
+const customSqlInput = ref("SELECT name, customer, delivery_date, grand_total FROM `tabSales Order` WHERE customer = 'PerfProof Customer 01' LIMIT 20;")
+const customExplainOutput = ref(null)
+const isExplainingCustom = ref(false)
+const copiedSqlId = ref(null)
+
+async function loadWorkerFleet() {
+  isFleetLoading.value = true
+  try {
+    workerNodes.value = await api.getWorkerNodes()
+  } catch (e) {
+    console.error('Failed to load worker fleet:', e)
+  } finally {
+    isFleetLoading.value = false
+  }
+}
+
+async function pingNode(nodeId) {
+  try {
+    const res = await api.pingWorkerNode(nodeId)
+    statusMessage.value = `✓ ${res.message || 'Worker node is responsive.'}`
+    await loadWorkerFleet()
+    setTimeout(() => { statusMessage.value = '' }, 3000)
+  } catch (e) {
+    statusMessage.value = `Ping error: ${e.message}`
+  }
+}
+
+async function loadSlowQueries() {
+  isSlowQueriesLoading.value = true
+  try {
+    slowQueriesList.value = await api.getSlowQueries()
+  } catch (e) {
+    console.error('Failed to load slow queries:', e)
+  } finally {
+    isSlowQueriesLoading.value = false
+  }
+}
+
+async function runCustomSqlExplain() {
+  if (!customSqlInput.value.trim()) return
+  isExplainingCustom.value = true
+  try {
+    customExplainOutput.value = await api.explainQuery(customSqlInput.value)
+  } catch (e) {
+    customExplainOutput.value = { success: false, error: e.message }
+  } finally {
+    isExplainingCustom.value = false
+  }
+}
+
+function copyIndexDdl(sql, id) {
+  navigator.clipboard.writeText(sql)
+  copiedSqlId.value = id
+  statusMessage.value = '✓ Copied ALTER TABLE DDL to clipboard!'
+  setTimeout(() => {
+    copiedSqlId.value = null
+    statusMessage.value = ''
+  }, 2500)
+}
+
 onMounted(() => {
   if (route.query && route.query.view === 'results') {
     activeStudioView.value = 'results'
@@ -542,6 +608,8 @@ onMounted(() => {
   }
   loadTemplates()
   handleLoadDiscovery()
+  loadWorkerFleet()
+  loadSlowQueries()
 })
 
 onUnmounted(() => {
@@ -593,6 +661,26 @@ onUnmounted(() => {
         >
           <Compass :size="16" />
           <span class="tab-text">API & DocType Catalogue</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-tab-btn"
+          :class="{ active: activeModule === 'distributed_fleet' }"
+          @click="activeModule = 'distributed_fleet'"
+        >
+          <Globe :size="16" />
+          <span class="tab-text">Distributed Worker Fleet</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-tab-btn"
+          :class="{ active: activeModule === 'slow_queries' }"
+          @click="activeModule = 'slow_queries'"
+        >
+          <Database :size="16" />
+          <span class="tab-text">MariaDB Slow Query Explainer</span>
         </button>
       </div>
 
@@ -1945,6 +2033,266 @@ onUnmounted(() => {
       <div v-else class="card empty-state-card">
         <Compass :size="40" class="text-slate-300" />
         <h4 class="empty-title">No matching DocTypes found</h4>
+      </div>
+    </div>
+
+    <!-- MODULE 5: Distributed Multi-Region Worker Fleet -->
+    <div v-if="activeModule === 'distributed_fleet'" class="testing-module">
+      <div class="cockpit-header">
+        <div class="header-intro">
+          <div class="title-with-pill">
+            <h2 class="title-text">Distributed Multi-Region Load Fleet</h2>
+            <span class="badge-vabt">Geographic Traffic Simulation</span>
+          </div>
+          <p class="intro-desc">
+            Orchestrate concurrent JMeter load generation across distributed worker nodes located in different cloud regions to simulate realistic global customer traffic and test multi-zone latency.
+          </p>
+        </div>
+
+        <div class="header-controls">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="isFleetLoading"
+            @click="loadWorkerFleet"
+          >
+            <RefreshCw :size="14" :class="{ spin: isFleetLoading }" />
+            <span>Refresh Fleet</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="card p-4 mb-4">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-2">
+            <Globe :size="18" class="text-blue-600" />
+            <h3 class="font-bold text-slate-800 text-sm">Active Distributed Load Generator Nodes</h3>
+          </div>
+          <span class="text-xs text-slate-500 font-medium">Virtual Users are dynamically partitioned across active nodes according to load weights.</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div
+            v-for="n in workerNodes"
+            :key="n.id"
+            class="border border-slate-200 rounded-lg p-4 bg-white shadow-sm hover:border-blue-300 transition-all"
+          >
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 bg-blue-600 text-white text-[10px] font-extrabold rounded">{{ n.region_code }}</span>
+                <span class="font-bold text-slate-900 text-sm">{{ n.name }}</span>
+              </div>
+              <span class="text-xs font-bold" :class="n.status === 'Online' ? 'text-emerald-600' : 'text-slate-400'">
+                ● {{ n.status }}
+              </span>
+            </div>
+
+            <div class="text-xs text-slate-500 mb-3 flex items-center gap-3">
+              <span>Region: <strong class="text-slate-700">{{ n.region }}</strong></span>
+              <span>•</span>
+              <span class="font-mono">IP: {{ n.ip }}</span>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-100 rounded-md p-2 mb-3 flex items-center justify-between text-xs">
+              <div>
+                <span class="text-slate-500 block">Load Allocation</span>
+                <span class="font-bold text-blue-700 text-sm">{{ n.weight_pct }}% Weight</span>
+              </div>
+              <div>
+                <span class="text-slate-500 block">Round-Trip Latency</span>
+                <span class="font-mono font-bold text-slate-800 text-sm">{{ n.latency_ms }} ms</span>
+              </div>
+              <div>
+                <span class="text-slate-500 block">Concurrency Limit</span>
+                <span class="font-bold text-slate-700 text-sm">{{ n.concurrency_limit }} VUs</span>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <span class="text-xs text-slate-400 font-medium">{{ n.role }}</span>
+              <button
+                type="button"
+                class="btn btn-secondary text-xs py-1 px-3"
+                @click="pingNode(n.id)"
+              >
+                <span>Probe Node Latency</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODULE 6: MariaDB Slow Query Explainer & Index Recommendations -->
+    <div v-if="activeModule === 'slow_queries'" class="testing-module">
+      <div class="cockpit-header">
+        <div class="header-intro">
+          <div class="title-with-pill">
+            <h2 class="title-text">Automated MariaDB Slow Query Explainer</h2>
+            <span class="badge-danger">&gt;500ms Queries</span>
+          </div>
+          <p class="intro-desc">
+            Deep execution plan analysis using native MariaDB EXPLAIN for high-latency queries. Automatically identifies Full Table Scans, disk filesorts, and generates verified composite index DDL to eliminate row-lock contention.
+          </p>
+        </div>
+
+        <div class="header-controls">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="isSlowQueriesLoading"
+            @click="loadSlowQueries"
+          >
+            <RefreshCw :size="14" :class="{ spin: isSlowQueriesLoading }" />
+            <span>Reload Slow Queries</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="space-y-4 mb-6">
+        <div
+          v-for="q in slowQueriesList"
+          :key="q.id"
+          class="card p-4 border border-slate-200 rounded-xl bg-white shadow-sm"
+        >
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 bg-indigo-50 border border-indigo-100 text-indigo-700 text-xs font-bold rounded">
+                {{ q.doctype }}
+              </span>
+              <h3 class="font-bold text-slate-900 text-sm">{{ q.title }}</h3>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 bg-red-50 border border-red-200 text-red-600 font-mono font-bold text-xs rounded">
+                {{ q.duration_ms }} ms
+              </span>
+              <span class="px-2 py-0.5 bg-red-600 text-white font-bold text-[10px] rounded">
+                {{ q.severity }}
+              </span>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 rounded-lg p-3 my-2 font-mono text-xs text-sky-400 overflow-x-auto">
+            <code>{{ q.sql }}</code>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs bg-slate-50 border border-slate-100 rounded-lg p-3 my-2">
+            <div>
+              <span class="text-slate-500 font-semibold block mb-1">EXPLAIN Finding:</span>
+              <span class="text-slate-800">{{ q.root_cause }}</span>
+            </div>
+            <div>
+              <span class="text-slate-500 font-semibold block mb-1">Concurrency Impact:</span>
+              <span class="text-slate-800">{{ q.concurrency_impact }}</span>
+            </div>
+          </div>
+
+          <!-- MariaDB EXPLAIN Plan -->
+          <div v-if="q.explain_plan && q.explain_plan.length" class="overflow-x-auto my-2">
+            <table class="w-full text-xs border border-slate-200 text-left">
+              <thead class="bg-slate-100 text-slate-600 font-bold">
+                <tr>
+                  <th class="p-2 border-b">Table</th>
+                  <th class="p-2 border-b">Scan Type</th>
+                  <th class="p-2 border-b">Possible Keys</th>
+                  <th class="p-2 border-b">Key Used</th>
+                  <th class="p-2 border-b">Rows Scanned</th>
+                  <th class="p-2 border-b">Extra</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(ep, idx) in q.explain_plan" :key="idx" class="border-b">
+                  <td class="p-2 font-mono font-bold">{{ ep.table }}</td>
+                  <td class="p-2">
+                    <span :class="ep.type === 'ALL' ? 'bg-red-100 text-red-700 font-bold px-1.5 py-0.5 rounded' : 'bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded'">
+                      {{ ep.type }}
+                    </span>
+                  </td>
+                  <td class="p-2 font-mono text-slate-500">{{ ep.possible_keys || 'None' }}</td>
+                  <td class="p-2 font-mono font-bold">{{ ep.key || 'None' }}</td>
+                  <td class="p-2 font-mono font-bold text-red-600">{{ Number(ep.rows).toLocaleString() }}</td>
+                  <td class="p-2 font-mono text-slate-500 text-[11px]">{{ ep.Extra }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Recommended Index DDL -->
+          <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3 mt-3">
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-2">
+                <Sparkles :size="14" class="text-emerald-600" />
+                <span class="text-xs font-bold text-emerald-800">Recommended Composite Index DDL</span>
+                <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold text-[10px] rounded">
+                  {{ q.estimated_speedup }}
+                </span>
+              </div>
+              <button
+                type="button"
+                class="btn btn-secondary text-xs py-1 px-2.5 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
+                @click="copyIndexDdl(q.recommended_index, q.id)"
+              >
+                <Check v-if="copiedSqlId === q.id" :size="12" class="text-emerald-600" />
+                <Copy v-else :size="12" />
+                <span>{{ copiedSqlId === q.id ? 'Copied DDL!' : 'Copy SQL DDL' }}</span>
+              </button>
+            </div>
+            <div class="font-mono text-xs font-bold text-emerald-900 bg-white p-2 rounded border border-emerald-100 select-all">
+              <code>{{ q.recommended_index }}</code>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Custom SQL Explainer Sandbox -->
+      <div class="card p-4 border border-dashed border-slate-300 rounded-xl bg-slate-50">
+        <div class="flex items-center gap-2 mb-3">
+          <Search :size="16" class="text-blue-600" />
+          <h3 class="font-bold text-slate-800 text-sm">Live MariaDB SQL EXPLAIN Sandbox</h3>
+        </div>
+        <p class="text-xs text-slate-500 mb-3">
+          Paste any SELECT query from your ERPNext custom scripts or reports to analyze MariaDB's query optimizer plan and index coverage.
+        </p>
+
+        <div class="flex gap-2">
+          <input
+            v-model="customSqlInput"
+            type="text"
+            class="form-input flex-1 font-mono text-xs"
+            placeholder="SELECT ... FROM `tab...` WHERE ..."
+            @keydown.enter="runCustomSqlExplain"
+          />
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="isExplainingCustom"
+            @click="runCustomSqlExplain"
+          >
+            <RefreshCw v-if="isExplainingCustom" :size="14" class="spin" />
+            <Search v-else :size="14" />
+            <span>{{ isExplainingCustom ? 'Explaining...' : 'Run Live EXPLAIN' }}</span>
+          </button>
+        </div>
+
+        <div v-if="customExplainOutput" class="mt-3 bg-white border border-slate-200 rounded-lg p-3 text-xs">
+          <div v-if="!customExplainOutput.success" class="text-red-600 font-bold">
+            {{ customExplainOutput.error }}
+          </div>
+          <div v-else>
+            <div class="flex items-center justify-between font-bold mb-2">
+              <span :class="customExplainOutput.verdict === 'CRITICAL BOTTLENECK' ? 'text-red-600' : 'text-emerald-600'">
+                Verdict: {{ customExplainOutput.verdict }}
+              </span>
+              <span class="text-slate-600">Rows Examined: {{ customExplainOutput.total_rows_examined }}</span>
+            </div>
+            <div class="text-slate-600 mb-2">
+              <span v-for="(iss, i) in customExplainOutput.issues" :key="i" class="block">• {{ iss }}</span>
+            </div>
+            <div v-if="customExplainOutput.recommended_index" class="bg-emerald-50 p-2 rounded border border-emerald-100 text-emerald-800 font-mono">
+              <strong>Index Recommendation:</strong> {{ customExplainOutput.recommended_index }}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

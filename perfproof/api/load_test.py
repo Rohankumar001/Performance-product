@@ -1,6 +1,7 @@
 """Frappe API methods for JMeter-style Load Testing."""
 
 import json
+from datetime import datetime
 import frappe
 from frappe import _
 from perfproof.load_test.templates import TEMPLATES
@@ -180,6 +181,73 @@ def get_ai_diagnostics(run_id: str):
         "recommendations": ["Execute a load test to generate telemetry for diagnostic analysis."],
         "safe_capacity_users": 0,
     }
+
+
+# ==========================================
+# 1. Distributed Worker Fleet Endpoints
+# ==========================================
+
+@frappe.whitelist(allow_guest=True)
+def get_worker_nodes():
+    """List all registered distributed worker nodes with current status."""
+    from perfproof.load_test.distributed_nodes import get_worker_nodes as _get_nodes
+    return _get_nodes()
+
+
+@frappe.whitelist(allow_guest=True)
+def save_worker_nodes(nodes: str | list):
+    """Update distributed worker nodes configuration."""
+    from perfproof.load_test.distributed_nodes import save_worker_nodes as _save_nodes
+    if isinstance(nodes, str):
+        nodes = json.loads(nodes)
+    return _save_nodes(nodes)
+
+
+@frappe.whitelist(allow_guest=True)
+def ping_worker_node(node_id: str):
+    """Ping a distributed worker node and measure latency."""
+    from perfproof.load_test.distributed_nodes import ping_worker_node as _ping_node
+    return _ping_node(node_id)
+
+
+# ==========================================
+# 2. MariaDB Slow Query Explainer Endpoints
+# ==========================================
+
+@frappe.whitelist(allow_guest=True)
+def get_slow_queries(run_id: str = None):
+    """Retrieve slow queries with live MariaDB EXPLAIN plans and index recommendations."""
+    from perfproof.load_test.query_explainer import get_slow_queries_report
+    return get_slow_queries_report(run_id)
+
+
+@frappe.whitelist(allow_guest=True)
+def explain_query(sql: str):
+    """Execute live MariaDB EXPLAIN on an arbitrary SQL query."""
+    from perfproof.load_test.query_explainer import explain_query_live
+    return explain_query_live(sql)
+
+
+# ==========================================
+# 3. Executive Sign-Off Report & PDF Endpoints
+# ==========================================
+
+@frappe.whitelist(allow_guest=True)
+def get_executive_report(run_id: str = None):
+    """Retrieve comprehensive Go-Live Executive Sign-Off Report data."""
+    from perfproof.load_test.executive_report import get_executive_report_data
+    return get_executive_report_data(run_id)
+
+
+@frappe.whitelist(allow_guest=True)
+def download_executive_pdf(run_id: str = None):
+    """Generate and download the official Go-Live Readiness Certificate PDF."""
+    from perfproof.load_test.executive_report import generate_executive_pdf
+    pdf_bytes = generate_executive_pdf(run_id)
+    frappe.local.response.filename = f"PerfProof_GoLive_Certificate_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+    frappe.local.response.filecontent = pdf_bytes
+    frappe.local.response.type = "download"
+
 
 
 

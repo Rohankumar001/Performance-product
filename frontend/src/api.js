@@ -100,6 +100,19 @@ export const api = {
   generateAIPlan: (prompt) => callApi('load_test.generate_ai_plan', { prompt }),
   getAIDiagnostics: (run_id) => callApi('load_test.get_ai_diagnostics', { run_id }),
 
+  // Distributed Worker Nodes Fleet
+  getWorkerNodes: () => callApi('load_test.get_worker_nodes'),
+  saveWorkerNodes: (nodes) => callApi('load_test.save_worker_nodes', { nodes }),
+  pingWorkerNode: (node_id) => callApi('load_test.ping_worker_node', { node_id }),
+
+  // MariaDB Slow Query Explainer & Index Recommendations
+  getSlowQueries: (run_id) => callApi('load_test.get_slow_queries', { run_id }),
+  explainQuery: (sql) => callApi('load_test.explain_query', { sql }),
+
+  // Executive Sign-Off Report & Official PDF Certification
+  getExecutiveReport: (run_id) => callApi('load_test.get_executive_report', { run_id }),
+  downloadExecutivePdfUrl: (run_id) => `/api/method/perfproof.api.load_test.download_executive_pdf${run_id ? `?run_id=${encodeURIComponent(run_id)}` : ''}`,
+
   // Scenarios
   listScenarios: () => callApi('dashboard.list_scenarios'),
   saveScenario: (data) => callApi('dashboard.save_scenario', { data }),
