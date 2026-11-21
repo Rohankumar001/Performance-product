@@ -61,7 +61,7 @@ const currentTitle = computed(() => {
   if (p.startsWith('/prerequisites')) return 'Test Prerequisites & Master Data'
   if (p.startsWith('/load-test')) return 'JMeter Load Test & Distributed Cockpit'
   if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
-  return 'PerfProof AI'
+  return 'PerfProof'
 })
 
 const siteDomain = ref('pp.localhost:8004')
@@ -108,7 +108,7 @@ function triggerNewLoadTest() {
   <div class="layout-container">
     <!-- Clean Minimalist Sidebar -->
     <aside class="app-sidebar">
-      <!-- Brand Section -->
+      <!-- Brand Section (No AI Slab) -->
       <div class="brand-section">
         <div class="brand-avatar">
           <svg class="brand-svg" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -119,11 +119,8 @@ function triggerNewLoadTest() {
           </svg>
         </div>
         <div class="brand-text">
-          <div class="brand-title-wrap">
-            <h1>PerfProof</h1>
-            <span class="ai-pill">AI</span>
-          </div>
-          <p>Enterprise Readiness Platform</p>
+          <h1>PerfProof</h1>
+          <p>Go-Live Readiness for Frappe</p>
         </div>
       </div>
 

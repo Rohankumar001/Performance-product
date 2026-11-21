@@ -16,7 +16,8 @@ import {
   Lock,
   Check,
   Plus,
-  ArrowRight
+  ArrowRight,
+  Play
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -228,6 +229,10 @@ async function handleDeleteConnection(name) {
   } catch (e) {
     errorMessage.value = e.message || 'Failed to delete connection.'
   }
+}
+
+function goToLoadTest() {
+  router.push('/load-test')
 }
 
 function goToPrerequisites() {
@@ -462,8 +467,66 @@ onMounted(() => {
         </form>
       </div>
 
-      <!-- Right Column: Saved Environments List -->
+      <!-- Right Column: Verification Results & Saved Environments -->
       <div class="side-column">
+        <!-- Target Verification & Discovery Card -->
+        <div v-if="testResult" class="side-card">
+          <div class="sc-header">
+            <div class="sc-title-wrap">
+              <h4 class="sc-title">Target Verification & Discovery</h4>
+              <span class="status-chip-connected">Verified</span>
+            </div>
+          </div>
+
+          <!-- Verification Banner -->
+          <div class="verif-banner">
+            <CheckCircle2 :size="16" class="text-emerald" />
+            <div>
+              <div class="vb-title">Target Verified & Ready</div>
+              <div class="vb-sub">Authenticated as "{{ testResult.user }}" via REST API</div>
+            </div>
+          </div>
+
+          <!-- System Metadata -->
+          <div class="meta-rows">
+            <div class="meta-row">
+              <span class="mr-key">Frappe Framework:</span>
+              <span class="mr-val font-mono">{{ testResult.frappe_version }}</span>
+            </div>
+            <div class="meta-row">
+              <span class="mr-key">Source Code Link:</span>
+              <span class="mr-val">{{ testResult.source_status }}</span>
+            </div>
+          </div>
+
+          <!-- Installed Apps (Pure, No slowlab) -->
+          <div class="sec-divider">
+            <span class="sec-title">Detected Installed Apps:</span>
+            <div class="apps-row">
+              <span v-for="app in (testResult.apps || []).filter(a => a !== 'slowlab')" :key="app" class="app-chip font-mono">
+                {{ app }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Available Capabilities -->
+          <div class="sec-divider">
+            <span class="sec-title">Available Capabilities:</span>
+            <ul class="cap-checklist">
+              <li v-for="cap in testResult.capabilities" :key="cap">
+                <Check :size="13" class="text-emerald" />
+                <span>{{ cap }}</span>
+              </li>
+            </ul>
+          </div>
+
+          <button type="button" class="btn-proceed" @click="goToLoadTest">
+            <span>Proceed to Load Testing (JMeter Cockpit)</span>
+            <ArrowRight :size="14" />
+          </button>
+        </div>
+
+        <!-- Saved Environments List Card -->
         <div class="side-card">
           <div class="sc-header">
             <div class="sc-title-wrap">
@@ -550,6 +613,7 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   font-size: 12.5px;
+  flex-wrap: wrap;
 }
 
 .tsb-dot {
@@ -626,8 +690,8 @@ onMounted(() => {
 /* Workspace 2-Column Grid */
 .workspace-grid {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
-  gap: 20px;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 22px;
   align-items: start;
 }
 
@@ -635,7 +699,7 @@ onMounted(() => {
 .main-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   padding: 22px 24px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
@@ -743,7 +807,7 @@ onMounted(() => {
 /* Source Mode Block */
 .source-mode-block {
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: 7px;
   padding: 14px;
   background-color: var(--surface-subtle);
 }
@@ -868,11 +932,17 @@ onMounted(() => {
   color: var(--crit-text);
 }
 
-/* Right Side Column */
+/* Side Column */
+.side-column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
 .side-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 8px;
   padding: 18px 20px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
@@ -896,6 +966,130 @@ onMounted(() => {
   font-size: 14px;
   font-weight: 700;
   color: var(--ink);
+}
+
+.status-chip-connected {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--good-text);
+  background-color: var(--good-bg);
+  border: 1px solid var(--good-border);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.verif-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background-color: var(--good-bg);
+  border: 1px solid var(--good-border);
+  border-radius: 6px;
+  margin-bottom: 14px;
+}
+
+.vb-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--good-text);
+}
+
+.vb-sub {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+}
+
+.meta-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.mr-key {
+  color: var(--ink-muted);
+}
+
+.mr-val {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sec-divider {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+
+.sec-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  display: block;
+  margin-bottom: 8px;
+}
+
+.apps-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.app-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--brand);
+}
+
+.cap-checklist {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cap-checklist li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.btn-proceed {
+  width: 100%;
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: var(--brand);
+  color: #ffffff;
+  padding: 9px 14px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-proceed:hover {
+  background-color: var(--brand-hover);
 }
 
 .sc-count {
