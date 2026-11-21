@@ -23,6 +23,13 @@
   --red-dot: #DC2626;
   --blue-bg: #EFF6FF;
   --mono: "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+
+  --ink: var(--text);
+  --ink-secondary: var(--text-2);
+  --ink-muted: var(--text-3);
+  --brand: var(--accent);
+  --brand-light: var(--accent-bg);
+  --brand-border: #bfdbfe;
 }
 
 * {
@@ -363,6 +370,10 @@ input, select, textarea {
 
 .scroll {
   flex: 1;
+}
+
+.load-test-view {
+  padding: 24px 32px 60px;
 }
 
 .page {
