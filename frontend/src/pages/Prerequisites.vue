@@ -20,7 +20,8 @@ import {
   Phone,
   Search,
   Eye,
-  EyeOff
+  EyeOff,
+  Sliders
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -33,6 +34,12 @@ const promptExamples = [
   '100 users for Sales Order with 30 customers, address and phone',
   '50 users for Sales Invoice Billing with 10 customers and items',
   '250 users for high-concurrency surge test with 50 customers'
+]
+const promptPresets = [
+  { label: '30 Customers + Contacts', prompt: 'i want 30 customer detail along with the address and phone nummber to be set for those customer' },
+  { label: '100 Users · Sales Order', prompt: '100 users for Sales Order with 30 customers, address and phone' },
+  { label: '50 Users · Billing Flow', prompt: '50 users for Sales Invoice Billing with 10 customers and items' },
+  { label: '250 Users · Surge Test', prompt: '250 users for high-concurrency surge test with 50 customers' }
 ]
 
 // 1. Target Workflow / Scenario
@@ -339,77 +346,24 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Prerequisites Input Prompt Box -->
-    <div class="ui-card prompt-input-card">
-      <div class="pic-head">
-        <label class="pic-label">
-          <Sparkles :size="15" class="text-brand" />
-          <span>Prompt: What prerequisites do you need for this test?</span>
-        </label>
-        <span v-if="extractedSummary" class="extracted-pill">
-          ✓ Extracted: {{ extractedSummary }}
+    <!-- Unified Workload Profile & Natural Language Seeding Panel -->
+    <div class="ui-card workload-config-card">
+      <div class="wcc-top-row">
+        <div class="wcc-title-wrap">
+          <Sliders :size="15" class="text-brand" />
+          <h3 class="wcc-title">Target Workload Profile</h3>
+          <span class="wcc-sub">Configure scale parameters or seed data with natural language</span>
+        </div>
+        <span v-if="extractedSummary" class="extracted-pill font-mono">
+          ✓ Configured: {{ extractedSummary }}
         </span>
       </div>
 
-      <div class="pic-input-row">
-        <input
-          v-model="prereqPrompt"
-          type="text"
-          class="pic-input"
-          placeholder="e.g. i want 30 customer detail along with the address and phone nummber to be set for those customer"
-          @input="onPromptInput"
-          @keydown.enter="validateAndAutoProvision"
-        />
-        <button
-          type="button"
-          class="btn-brand"
-          :disabled="isProcessing || isChecking"
-          @click="validateAndAutoProvision"
-        >
-          <RefreshCw v-if="isProcessing" :size="14" class="animate-spin" />
-          <Sparkles v-else :size="14" />
-          <span>{{ isProcessing ? 'Validating & Provisioning...' : 'Validate & Auto-Provision Prerequisites' }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn-white"
-          :disabled="isProcessing || isChecking"
-          title="Inspect existing system records without creating new data"
-          @click="inspectOnly"
-        >
-          <RefreshCw v-if="isChecking" :size="14" class="animate-spin" />
-          <Search v-else :size="14" />
-          <span>{{ isChecking ? 'Inspecting...' : 'Inspect System Only' }}</span>
-        </button>
-      </div>
-
-      <!-- Execution Status Pipeline Banner -->
-      <div v-if="isProcessing" class="pic-processing-banner">
-        <RefreshCw :size="14" class="animate-spin text-brand" />
-        <span>{{ processingStatusText }}</span>
-      </div>
-
-      <div class="pic-examples-row">
-        <span class="examples-tag">Quick Scenarios:</span>
-        <button
-          v-for="(ex, idx) in promptExamples"
-          :key="idx"
-          type="button"
-          class="example-pill-btn"
-          @click="useExamplePrompt(ex)"
-        >
-          {{ ex }}
-        </button>
-      </div>
-    </div>
-
-    <!-- Interactive Parameter Setup Card -->
-    <div class="ui-card params-card">
-      <div class="params-row-primary">
-        <!-- Workflow / Scenario -->
-        <div class="param-group param-scenario">
-          <label class="param-label">Target Workflow / Scenario</label>
+      <!-- Parameters Grid: Scenario, VUs, Customers, Items -->
+      <div class="wcc-params-grid">
+        <!-- Target Scenario -->
+        <div class="param-cell cell-scenario">
+          <label class="param-label">Target Workflow</label>
           <select v-model="selectedScenario" class="param-select" @change="runCheck">
             <option v-for="sc in scenarioOptions" :key="sc.value" :value="sc.value">
               {{ sc.label }}
@@ -417,55 +371,50 @@ onMounted(() => {
           </select>
         </div>
 
-        <!-- Target Virtual Users (Scale) -->
-        <div class="param-group">
-          <label class="param-label">Target Virtual Users (Scale)</label>
-          <div class="users-input-row">
+        <!-- Target Virtual Users -->
+        <div class="param-cell cell-users">
+          <label class="param-label">Target Virtual Users</label>
+          <div class="cell-input-presets">
             <input
               v-model.number="targetUsers"
               type="number"
               min="1"
               max="1000"
-              class="param-input-num"
+              class="param-input-num font-mono"
               @change="runCheck"
             />
-            <div class="preset-pills">
+            <div class="preset-segmented">
               <button
                 v-for="p in userPresets"
                 :key="p"
                 type="button"
-                :class="['preset-btn', { active: targetUsers === p }]"
+                :class="['seg-btn', { active: targetUsers === p }]"
                 @click="targetUsers = p; runCheck()"
               >
-                {{ p }} Users
+                {{ p }}
               </button>
             </div>
           </div>
         </div>
-      </div>
 
-      <div class="params-divider"></div>
-
-      <!-- Second Row: Customers & Items Details -->
-      <div class="params-row-secondary">
         <!-- Target Customers -->
-        <div class="param-group">
-          <label class="param-label">Target Customer Accounts</label>
-          <div class="users-input-row">
+        <div class="param-cell cell-customers">
+          <label class="param-label">Target Customers</label>
+          <div class="cell-input-presets">
             <input
               v-model.number="targetCustomers"
               type="number"
               min="1"
               max="500"
-              class="param-input-num"
+              class="param-input-num font-mono"
               @change="runCheck"
             />
-            <div class="preset-pills">
+            <div class="preset-segmented">
               <button
                 v-for="c in customerPresets"
                 :key="c"
                 type="button"
-                :class="['preset-btn', { active: targetCustomers === c }]"
+                :class="['seg-btn', { active: targetCustomers === c }]"
                 @click="targetCustomers = c; runCheck()"
               >
                 {{ c }}
@@ -474,61 +423,120 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Target Sales Items -->
-        <div class="param-group">
-          <label class="param-label">Target Sales Items</label>
-          <div class="users-input-row">
+        <!-- Target Items -->
+        <div class="param-cell cell-items">
+          <label class="param-label">Sales Items</label>
+          <div class="cell-input-presets">
             <input
               v-model.number="targetItems"
               type="number"
               min="1"
               max="100"
-              class="param-input-num"
+              class="param-input-num font-mono"
               @change="runCheck"
             />
-            <div class="preset-pills">
+            <div class="preset-segmented">
               <button
                 v-for="it in itemPresets"
                 :key="it"
                 type="button"
-                :class="['preset-btn', { active: targetItems === it }]"
+                :class="['seg-btn', { active: targetItems === it }]"
                 @click="targetItems = it; runCheck()"
               >
-                {{ it }} Items
+                {{ it }}
               </button>
             </div>
           </div>
         </div>
+      </div>
 
-        <!-- Customer Detail Checkboxes -->
-        <div class="param-group param-checkboxes">
-          <label class="param-label">Customer Details Setup</label>
-          <div class="checkbox-options-row">
-            <label class="checkbox-label">
-              <input
-                v-model="requireAddress"
-                type="checkbox"
-                class="checkbox-input"
-                @change="runCheck"
-              />
-              <span class="cb-text">
-                <MapPin :size="13" class="cb-icon" /> Set Address for Customers
-              </span>
-            </label>
+      <!-- Checkboxes Row -->
+      <div class="wcc-checkboxes-row">
+        <label class="checkbox-label">
+          <input
+            v-model="requireAddress"
+            type="checkbox"
+            class="checkbox-input"
+            @change="runCheck"
+          />
+          <span class="cb-text">
+            <MapPin :size="13" class="cb-icon" /> Set Customer Addresses
+          </span>
+        </label>
 
-            <label class="checkbox-label">
-              <input
-                v-model="requirePhone"
-                type="checkbox"
-                class="checkbox-input"
-                @change="runCheck"
-              />
-              <span class="cb-text">
-                <Phone :size="13" class="cb-icon" /> Set Phone Number for Customers
-              </span>
-            </label>
+        <label class="checkbox-label">
+          <input
+            v-model="requirePhone"
+            type="checkbox"
+            class="checkbox-input"
+            @change="runCheck"
+          />
+          <span class="cb-text">
+            <Phone :size="13" class="cb-icon" /> Set Customer Phone Numbers
+          </span>
+        </label>
+      </div>
+
+      <div class="wcc-divider"></div>
+
+      <!-- Sleek Natural Language Seeding Input Row -->
+      <div class="wcc-prompt-section">
+        <div class="prompt-input-row">
+          <div class="prompt-input-wrap">
+            <Sparkles :size="14" class="prompt-icon text-brand" />
+            <input
+              v-model="prereqPrompt"
+              type="text"
+              class="prompt-input"
+              placeholder="e.g. 100 users for Sales Order with 30 customers, address and phone"
+              @input="onPromptInput"
+              @keydown.enter="validateAndAutoProvision"
+            />
           </div>
+
+          <button
+            type="button"
+            class="btn-provision-action"
+            :disabled="isProcessing || isChecking"
+            @click="validateAndAutoProvision"
+          >
+            <RefreshCw v-if="isProcessing" :size="13" class="animate-spin" />
+            <Sparkles v-else :size="13" />
+            <span>{{ isProcessing ? 'Provisioning...' : 'Auto-Provision Prerequisites' }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="btn-inspect-action"
+            :disabled="isProcessing || isChecking"
+            title="Inspect existing records without seeding new records"
+            @click="inspectOnly"
+          >
+            <RefreshCw v-if="isChecking" :size="13" class="animate-spin" />
+            <Search v-else :size="13" />
+            <span>{{ isChecking ? 'Inspecting...' : 'Inspect System Only' }}</span>
+          </button>
         </div>
+
+        <!-- Preset Chips -->
+        <div class="preset-chips-row">
+          <span class="chips-label">Quick Scenarios:</span>
+          <button
+            v-for="(p, idx) in promptPresets"
+            :key="idx"
+            type="button"
+            class="preset-chip-btn"
+            @click="useExamplePrompt(p.prompt)"
+          >
+            {{ p.label }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Execution Status Pipeline Banner -->
+      <div v-if="isProcessing" class="pic-processing-banner">
+        <RefreshCw :size="14" class="animate-spin text-brand" />
+        <span>{{ processingStatusText }}</span>
       </div>
     </div>
 
@@ -806,229 +814,163 @@ onMounted(() => {
   border-radius: 999px;
 }
 
-.pic-input-row {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.pic-input {
-  flex: 1;
-  height: 42px;
-  padding: 0 14px;
-  font-size: 13.5px;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
+/* Workload Profile & Natural Language Configuration Card */
+.workload-config-card {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
   border-radius: 8px;
-  outline: none;
-  background: #f8fafc;
-  transition: all 0.15s ease;
-}
-
-.pic-input:focus {
-  background: #ffffff;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.btn-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #2563eb;
-  color: #ffffff;
-  border: none;
-  height: 42px;
-  padding: 0 20px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s ease;
-}
-
-.btn-brand:hover {
-  background: #1d4ed8;
-}
-
-.pic-examples-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.examples-tag {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.example-pill-btn {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: #475569;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  padding: 3px 10px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.example-pill-btn:hover {
-  background: #e2e8f0;
-  color: #0f172a;
-}
-
-.pic-processing-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.text-phone {
-  color: #0f766e;
-  font-weight: 600;
-}
-
-/* Params Card */
-.params-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 20px 24px;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  gap: 14px;
 }
 
-.params-row-primary {
+.wcc-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.wcc-title-wrap {
   display: flex;
   align-items: center;
-  gap: 32px;
-  flex-wrap: wrap;
+  gap: 8px;
 }
 
-.params-divider {
-  height: 1px;
-  background-color: #f1f5f9;
-}
-
-.params-row-secondary {
-  display: flex;
-  align-items: center;
-  gap: 32px;
-  flex-wrap: wrap;
-}
-
-.param-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.param-scenario {
-  min-width: 320px;
-}
-
-.param-label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #64748b;
-}
-
-.param-select {
-  height: 38px;
-  padding: 0 12px;
-  font-size: 13px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background-color: #ffffff;
-  color: #0f172a;
-  outline: none;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.param-select:focus {
-  border-color: #2563eb;
-}
-
-.users-input-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.param-input-num {
-  width: 80px;
-  height: 38px;
-  padding: 0 10px;
+.wcc-title {
   font-size: 14px;
   font-weight: 700;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-family: monospace;
-  color: #0f172a;
-  text-align: center;
+  color: var(--ink, #0f172a);
 }
 
-.param-input-num:focus {
-  border-color: #2563eb;
-  outline: none;
+.wcc-sub {
+  font-size: 12px;
+  color: var(--ink-muted, #64748b);
+  margin-left: 4px;
 }
 
-.preset-pills {
+.extracted-pill {
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--brand-light, #eff6ff);
+  border: 1px solid var(--brand-border, #bfdbfe);
+  color: var(--brand, #2563eb);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.wcc-params-grid {
+  display: grid;
+  grid-template-columns: 1.8fr 1.3fr 1.3fr 1fr;
+  gap: 16px;
+  align-items: flex-end;
+}
+
+@media (max-width: 1080px) {
+  .wcc-params-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .wcc-params-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.param-cell {
   display: flex;
+  flex-direction: column;
   gap: 5px;
 }
 
-.preset-btn {
-  padding: 6px 12px;
-  font-size: 12px;
+.cell-input-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.param-select {
+  height: 36px;
+  padding: 0 10px;
+  font-size: 12.5px;
   font-weight: 600;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border, #cbd5e1);
   border-radius: 6px;
-  background: #f8fafc;
-  color: #475569;
+  background: var(--surface, #ffffff);
+  color: var(--ink, #0f172a);
+  outline: none;
   cursor: pointer;
   transition: all 0.15s ease;
+  width: 100%;
 }
 
-.preset-btn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+.param-select:focus {
+  border-color: var(--brand, #2563eb);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
-.preset-btn.active {
-  background: #2563eb;
-  border-color: #1d4ed8;
-  color: #ffffff;
+.param-input-num {
+  width: 58px;
+  height: 36px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 6px;
+  background: var(--surface, #ffffff);
+  color: var(--ink, #0f172a);
+  text-align: center;
+  outline: none;
+  flex-shrink: 0;
 }
 
-.param-checkboxes {
-  min-width: 320px;
+.param-input-num:focus {
+  border-color: var(--brand, #2563eb);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
-.checkbox-options-row {
+.preset-segmented {
   display: flex;
-  gap: 16px;
+  background: var(--surface-subtle, #f1f5f9);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+  flex: 1;
+}
+
+.seg-btn {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-secondary, #475569);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.seg-btn:hover {
+  color: var(--ink, #0f172a);
+}
+
+.seg-btn.active {
+  background: var(--surface, #ffffff);
+  color: var(--brand, #2563eb);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.wcc-checkboxes-row {
+  display: flex;
+  gap: 24px;
   align-items: center;
-  height: 38px;
 }
 
 .checkbox-label {
@@ -1040,23 +982,165 @@ onMounted(() => {
 }
 
 .checkbox-input {
-  width: 16px;
-  height: 16px;
-  accent-color: #2563eb;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--brand, #2563eb);
   cursor: pointer;
 }
 
 .cb-text {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
-  color: #334155;
+  color: var(--ink-secondary, #334155);
   display: flex;
   align-items: center;
   gap: 5px;
 }
 
 .cb-icon {
-  color: #2563eb;
+  color: var(--brand, #2563eb);
+}
+
+.wcc-divider {
+  height: 1px;
+  background-color: var(--border-subtle, #f1f5f9);
+  margin: 2px 0;
+}
+
+.wcc-prompt-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prompt-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.prompt-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-subtle, #f8fafc);
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 6px;
+  padding: 0 12px;
+  height: 38px;
+  transition: all 0.15s ease;
+}
+
+.prompt-input-wrap:focus-within {
+  background: var(--surface, #ffffff);
+  border-color: var(--brand, #2563eb);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.prompt-icon {
+  flex-shrink: 0;
+}
+
+.prompt-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 12.5px;
+  color: var(--ink, #0f172a);
+}
+
+.prompt-input::placeholder {
+  color: var(--ink-faint, #94a3b8);
+}
+
+.btn-provision-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--brand, #2563eb);
+  color: #ffffff;
+  border: none;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.btn-provision-action:hover {
+  background: var(--brand-hover, #1d4ed8);
+}
+
+.btn-inspect-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface, #ffffff);
+  color: var(--ink, #334155);
+  border: 1px solid var(--border, #cbd5e1);
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.btn-inspect-action:hover {
+  background: var(--surface-subtle, #f1f5f9);
+}
+
+.preset-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chips-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted, #64748b);
+  margin-right: 2px;
+}
+
+.preset-chip-btn {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-secondary, #475569);
+  background: var(--surface-subtle, #f1f5f9);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 4px;
+  padding: 2px 9px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.preset-chip-btn:hover {
+  background: var(--border, #e2e8f0);
+  color: var(--ink, #0f172a);
+}
+
+.pic-processing-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--brand-light, #eff6ff);
+  border: 1px solid var(--brand-border, #bfdbfe);
+  color: var(--brand, #1d4ed8);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 /* Provisioning Summary Card */

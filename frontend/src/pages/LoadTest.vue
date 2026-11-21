@@ -638,13 +638,12 @@ onUnmounted(() => {
 
         <button
           type="button"
-          class="nav-tab-btn ai-tab"
+          class="nav-tab-btn"
           :class="{ active: activeModule === 'ai_scenario' }"
           @click="activeModule = 'ai_scenario'"
         >
-          <Sparkles :size="16" />
-          <span class="tab-text">AI Scenario & Plan Generator</span>
-          <span class="ai-spark-pill">AI Engine</span>
+          <Layers :size="16" />
+          <span class="tab-text">Dynamic Plan Studio</span>
         </button>
 
         <button
@@ -792,12 +791,12 @@ onUnmounted(() => {
               </button>
               <button
                 type="button"
-                class="mode-toggle-btn ai-mode-btn"
+                class="mode-toggle-btn"
                 :class="{ active: scenarioMode === 'ai_assistant' }"
                 @click="scenarioMode = 'ai_assistant'"
               >
                 <Sparkles :size="14" />
-                <span>AI Prompt Synthesizer</span>
+                <span>Prompt Plan Generator</span>
               </button>
             </div>
           </div>
@@ -2693,23 +2692,26 @@ onUnmounted(() => {
   gap: 14px;
 }
 .tpl-spacious-card {
-  padding: 16px;
-  background: #ffffff;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 10px;
+  padding: 16px 18px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
   cursor: pointer;
   transition: all 0.15s ease;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
+  min-height: 145px;
+  box-sizing: border-box;
 }
 .tpl-spacious-card:hover {
-  border-color: #cbd5e1;
-  background: #f8fafc;
+  border-color: var(--brand, #2563eb);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 }
 .tpl-spacious-card.selected {
-  border-color: #2563eb;
-  background: #eff6ff;
-  box-shadow: 0 0 0 1px #2563eb;
+  border-color: var(--brand, #2563eb);
+  background: var(--brand-light, #eff6ff);
+  box-shadow: 0 0 0 1px var(--brand, #2563eb);
 }
 .tsc-top {
   display: flex;
@@ -3358,9 +3360,11 @@ onUnmounted(() => {
   gap: 4px;
 }
 .kpi-number {
-  font-size: 1.6rem;
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.5rem;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--ink, #0f172a);
   letter-spacing: -0.02em;
 }
 .kpi-sub, .kpi-unit {

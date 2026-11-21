@@ -183,7 +183,7 @@ onMounted(() => {
             <span class="kpi-label">Tested Concurrency</span>
             <Layers :size="16" class="text-blue" />
           </div>
-          <div class="kpi-value text-blue">{{ report.target_users }} Users</div>
+          <div class="kpi-value font-mono">{{ report.target_users }} <span class="kpi-unit">Users</span></div>
           <div class="kpi-foot text-success">
             <Check :size="12" />
             <span>100% Virtual Pool Ready</span>
@@ -195,7 +195,7 @@ onMounted(() => {
             <span class="kpi-label">P95 Response Latency</span>
             <Zap :size="16" class="text-success" />
           </div>
-          <div class="kpi-value text-success">{{ report.p95_ms }} ms</div>
+          <div class="kpi-value font-mono">{{ report.p95_ms }} <span class="kpi-unit">ms</span></div>
           <div class="kpi-foot" :class="report.sla_met ? 'text-success' : 'text-danger'">
             <Check v-if="report.sla_met" :size="12" />
             <span>Target SLA &lt; {{ report.sla_target_ms }} ms ({{ report.sla_met ? 'Met' : 'Breached' }})</span>
@@ -205,9 +205,9 @@ onMounted(() => {
         <div class="ui-card kpi-card">
           <div class="kpi-head">
             <span class="kpi-label">Peak Throughput</span>
-            <Cpu :size="16" class="text-purple" />
+            <Cpu :size="16" class="text-brand" />
           </div>
-          <div class="kpi-value text-purple">{{ report.throughput_rps }} req/s</div>
+          <div class="kpi-value font-mono">{{ report.throughput_rps }} <span class="kpi-unit">req/s</span></div>
           <div class="kpi-foot text-muted">
             <span>{{ report.total_requests.toLocaleString() }} total requests</span>
           </div>
@@ -218,7 +218,7 @@ onMounted(() => {
             <span class="kpi-label">Transaction Error Rate</span>
             <ShieldCheck :size="16" class="text-success" />
           </div>
-          <div class="kpi-value text-success">{{ report.error_pct }}%</div>
+          <div class="kpi-value font-mono">{{ report.error_pct }}<span class="kpi-unit">%</span></div>
           <div class="kpi-foot text-success">
             <Check :size="12" />
             <span>0 Deadlocks / Locks Held</span>
@@ -770,10 +770,18 @@ onMounted(() => {
 }
 
 .kpi-value {
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 800;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   letter-spacing: -0.02em;
+  color: var(--ink, #0f172a);
+}
+
+.kpi-unit {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-muted, #64748b);
+  letter-spacing: normal;
 }
 
 .kpi-foot {

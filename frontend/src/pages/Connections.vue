@@ -474,24 +474,22 @@ onMounted(() => {
           <div class="sc-header">
             <div class="sc-title-wrap">
               <h4 class="sc-title">Target Verification & Discovery</h4>
-              <span class="status-chip-connected">Verified</span>
+              <span class="status-chip-connected">
+                <Check :size="12" class="text-emerald" />
+                <span>Verified (REST API)</span>
+              </span>
             </div>
           </div>
 
-          <!-- Verification Banner -->
-          <div class="verif-banner">
-            <CheckCircle2 :size="16" class="text-emerald" />
-            <div>
-              <div class="vb-title">Target Verified & Ready</div>
-              <div class="vb-sub">Authenticated as "{{ testResult.user }}" via REST API</div>
-            </div>
-          </div>
-
-          <!-- System Metadata -->
+          <!-- System Metadata Grid -->
           <div class="meta-rows">
             <div class="meta-row">
               <span class="mr-key">Frappe Framework:</span>
               <span class="mr-val font-mono">{{ testResult.frappe_version }}</span>
+            </div>
+            <div class="meta-row">
+              <span class="mr-key">Authenticated As:</span>
+              <span class="mr-val font-mono">{{ testResult.user || 'Administrator' }}</span>
             </div>
             <div class="meta-row">
               <span class="mr-key">Source Code Link:</span>
@@ -520,8 +518,8 @@ onMounted(() => {
             </ul>
           </div>
 
-          <button type="button" class="btn-proceed" @click="goToLoadTest">
-            <span>Proceed to Load Testing (JMeter Cockpit)</span>
+          <button type="button" class="btn-proceed" @click="goToPrerequisites">
+            <span>Proceed to Step 2: Prepare Test Data</span>
             <ArrowRight :size="14" />
           </button>
         </div>
