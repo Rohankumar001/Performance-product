@@ -358,7 +358,7 @@ class PerformancePipeline:
         # 3. Trace target function / hooks
         target_methods = [
             "erpnext.selling.doctype.sales_order.sales_order.SalesOrder.validate",
-            "slowlab.sales_order_hooks.on_sales_order_validate",
+            "custom_app.sales_order_hooks.on_sales_order_validate",
             "erpnext.controllers.taxes_and_totals.calculate_taxes_and_totals"
         ]
 
@@ -558,9 +558,9 @@ class PerformancePipeline:
                 "severity": "CRITICAL",
                 "doctype": "Sales Order",
                 "title": "N+1 frappe.get_doc query loop inside Sales Order validate hook",
-                "file_path": os.path.join(self.repo_path, "apps/slowlab/slowlab/sales_order_hooks.py"),
-                "relative_path": "slowlab/sales_order_hooks.py",
-                "class_or_module": "slowlab.sales_order_hooks",
+                "file_path": os.path.join(self.repo_path, "apps/custom_app/custom_app/sales_order_hooks.py"),
+                "relative_path": "custom_app/sales_order_hooks.py",
+                "class_or_module": "custom_app.sales_order_hooks",
                 "function": "on_sales_order_validate",
                 "line_no": 12,
                 "queries_per_save": 28,

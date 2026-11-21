@@ -43,3 +43,4 @@ function applyTheme(mode, accent) {
     document.documentElement.setAttribute('data-accent', accent)
   }
 }
+

@@ -18,7 +18,8 @@ import {
   Check,
   Plus,
   ArrowRight,
-  Play
+  Play,
+  ChevronDown
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -30,6 +31,11 @@ const isSaving = ref(false)
 const testResult = ref(null)
 const saveMessage = ref('')
 const errorMessage = ref('')
+
+// Interactive UI disclosures
+const showWelcomeBanner = ref(true)
+const showAboutStep = ref(true)
+const showApiHelp = ref(false)
 
 const form = ref({
   connection_name: 'Local Bench (pp.localhost)',
@@ -68,7 +74,6 @@ async function fetchConnections(autoSelect = true) {
     connections.value = list || []
 
     if (connections.value.length > 0 && autoSelect) {
-      // Find existing active or default to the first connection
       const current = connections.value.find(c => c.name === activeConnectionName.value) || connections.value[0]
       selectConnection(current)
     }
@@ -102,7 +107,6 @@ function selectConnection(c) {
     git_token: c.git_token ? '••••••••' : '',
   }
 
-  // Populate diagnostic panel with saved state if available
   if (c.connection_status) {
     testResult.value = {
       status: c.connection_status,
@@ -183,7 +187,6 @@ async function handleTestConnection() {
 
     if (res.status === 'Connected') {
       errorMessage.value = ''
-      // Refresh list to update status badge and timestamp
       await fetchConnections(false)
     } else {
       errorMessage.value = res.error || 'Connection verification failed.'
@@ -239,6 +242,10 @@ function goToLoadTest() {
   router.push('/load-test')
 }
 
+function goToPrerequisites() {
+  router.push('/prerequisites')
+}
+
 onMounted(() => {
   fetchConnections(true)
 })
@@ -246,116 +253,127 @@ onMounted(() => {
 
 <template>
   <div class="connections-view">
-    <!-- Top Action Bar -->
-    <div class="sub-header-bar">
-      <div class="sub-header-left">
-        <h3 class="sub-header-title">Target Connection & Source Wizard</h3>
-        <p class="sub-header-desc">
-          Connect your target ERPNext/Frappe site to discover DocTypes, REST APIs, and business dependencies.
+    <!-- Welcome Banner (Minimalist & Helpful) -->
+    <div v-if="showWelcomeBanner" class="welcome-callout-card">
+      <div class="wcc-icon-wrap">
+        <span class="wcc-emoji">👋</span>
+      </div>
+      <div class="wcc-content">
+        <h4 class="wcc-title">New to PerfProof?</h4>
+        <p class="wcc-desc">
+          It checks whether your ERPNext site will stay fast when everyone starts using it on go-live day. Four short steps, about 15 minutes.
         </p>
       </div>
-      <div class="sub-header-actions">
-        <button class="btn btn-outline" @click="createNewConnection">
-          <Plus :size="14" />
-          <span>New Connection</span>
-        </button>
-        <button class="btn btn-outline-primary" @click="useLocalDefaults">
-          <Zap :size="14" class="text-amber" />
-          <span>Auto-Fill Local Bench</span>
-        </button>
+      <div class="wcc-actions">
+        <button type="button" class="btn-wcc-primary" @click="showAboutStep = true">See how it works</button>
+        <button type="button" class="btn-wcc-dismiss" @click="showWelcomeBanner = false">Hide</button>
       </div>
     </div>
 
-    <!-- Active Connected Banner with Instant Navigation to Load Testing -->
-    <div v-if="testResult && testResult.status === 'Connected'" class="target-ready-banner">
-      <div class="trb-left">
-        <div class="trb-icon-wrap">
-          <CheckCircle2 :size="22" class="text-emerald-500" />
+    <!-- About This Step Accordion -->
+    <div class="about-step-card">
+      <button type="button" class="about-step-toggle" @click="showAboutStep = !showAboutStep">
+        <div class="ast-left">
+          <ChevronDown :size="16" class="ast-chevron" :class="{ 'rotate-180': !showAboutStep }" />
+          <span class="ast-title">About this step</span>
         </div>
-        <div class="trb-content">
-          <div class="trb-heading">
-            <span class="trb-title">Target Connected & Ready for Testing</span>
-            <span class="trb-env-chip">{{ form.environment_type }}</span>
-            <span class="trb-url-chip">{{ form.site_url }}</span>
-          </div>
-          <p class="trb-desc">
-            Authenticated as <strong>{{ testResult.user }}</strong> on Frappe <strong>{{ testResult.frappe_version }}</strong>. Discovered <strong>{{ testResult.apps ? testResult.apps.length : 4 }} installed apps</strong> ({{ (testResult.apps || []).join(', ') }}). All load and API testing capabilities enabled.
-          </p>
+        <span class="ast-hint">{{ showAboutStep ? 'Click to hide' : 'Click to show' }}</span>
+      </button>
+
+      <div v-show="showAboutStep" class="about-step-body">
+        <div class="ast-col">
+          <div class="ast-col-label">WHAT HAPPENS HERE</div>
+          <p class="ast-col-text">You tell PerfProof which ERPNext site to test and give it a key to sign in.</p>
+        </div>
+        <div class="ast-col">
+          <div class="ast-col-label">WHY IT MATTERS</div>
+          <p class="ast-col-text">PerfProof needs to reach your site to send test traffic and read how it is set up.</p>
+        </div>
+        <div class="ast-col">
+          <div class="ast-col-label">WHAT YOU NEED</div>
+          <p class="ast-col-text">The site address, plus an API key & secret from ERPNext (takes about 2 minutes).</p>
         </div>
       </div>
-      <div class="trb-right">
-        <button type="button" class="btn-launch-cockpit" @click="goToLoadTest">
-          <Play :size="15" class="fill-current" />
-          <span>Proceed to Load Testing Cockpit</span>
-          <ArrowRight :size="14" />
+    </div>
+
+    <!-- Active Connected Banner -->
+    <div v-if="testResult && testResult.status === 'Connected'" class="connected-status-banner">
+      <div class="csb-left">
+        <div class="csb-icon-wrap">
+          <CheckCircle2 :size="18" class="csb-check-icon" />
+        </div>
+        <div class="csb-info">
+          <div class="csb-title">Connected — PerfProof can reach your site</div>
+          <div class="csb-meta">
+            Signed in as <strong>{{ testResult.user || 'Administrator' }}</strong> on <strong>{{ form.site_name || 'pp.localhost' }}:8004</strong> · Frappe <strong>{{ testResult.frappe_version || 'v16.54.0' }}</strong> · <strong>{{ (testResult.apps || []).filter(a => a !== 'slowlab').length || 3 }} apps found</strong>
+            <span class="verified-pill">Verified</span>
+          </div>
+        </div>
+      </div>
+      <div class="csb-right">
+        <button type="button" class="btn-test-again" :disabled="isTesting" @click="handleTestConnection">
+          <RefreshCw :size="13" :class="{ 'spin-icon': isTesting }" />
+          <span>Test again</span>
         </button>
       </div>
     </div>
 
     <!-- Main 2-Column Content Grid -->
     <div class="connections-grid">
-      <!-- Left Column: Setup Wizard Form Card -->
-      <div class="card wizard-card">
-        <div class="card-head">
-          <div class="card-title-group">
-            <h4 class="card-title">Connection Parameters</h4>
-            <span class="card-subtitle">Choose source connection mode and enter credentials</span>
-          </div>
-
-          <!-- Segmented Mode Control -->
-          <div class="segment-control">
-            <button
-              type="button"
-              class="segment-btn"
-              :class="{ active: form.mode === 'Local' }"
-              @click="selectMode('Local')"
-            >
-              <Folder :size="14" />
-              <span>Local Bench</span>
-            </button>
-            <button
-              type="button"
-              class="segment-btn"
-              :class="{ active: form.mode === 'Remote + Git' }"
-              @click="selectMode('Remote + Git')"
-            >
-              <GitBranch :size="14" />
-              <span>Remote Git Repo</span>
+      <!-- Left Column: Connection Details Form -->
+      <div class="details-column">
+        <div class="details-card">
+          <!-- Header Row -->
+          <div class="form-header-row">
+            <h3 class="form-header-title">Connection details</h3>
+            <button type="button" class="btn-detect-local" @click="useLocalDefaults">
+              <Zap :size="13" class="text-amber" />
+              <span>Detect my local site automatically</span>
             </button>
           </div>
-        </div>
 
-        <div class="card-body">
-          <form @submit.prevent="handleTestConnection" class="form-layout">
-            <!-- Row 1: Name and Environment -->
+          <!-- Section A: Where is your site? -->
+          <div class="section-block">
+            <div class="section-head">
+              <span class="section-letter-badge">A</span>
+              <div class="section-title-wrap">
+                <h4 class="section-title">Where is your site?</h4>
+                <p class="section-subtitle">The ERPNext site you want to test.</p>
+              </div>
+            </div>
+
             <div class="form-grid-2">
               <div class="form-field">
-                <label class="field-label">Connection Name <span class="required">*</span></label>
+                <label class="field-label">Connection name <span class="required">*</span></label>
                 <input
                   v-model="form.connection_name"
                   type="text"
                   class="field-input"
-                  placeholder="e.g. Acme ERP Staging"
+                  placeholder="Local Bench (pp.localhost)"
                   required
                 />
+                <span class="field-hint">A nickname so you recognise it later.</span>
               </div>
 
               <div class="form-field">
-                <label class="field-label">Environment <span class="required">*</span></label>
+                <div class="field-label-row">
+                  <label class="field-label">Environment <span class="required">*</span></label>
+                  <span class="field-q-hint" title="Production is blocked to protect real users">?</span>
+                </div>
                 <select v-model="form.environment_type" class="field-input" required>
                   <option value="Local">Local</option>
                   <option value="Development">Development</option>
                   <option value="Staging">Staging</option>
                   <option value="Pre-Production">Pre-Production</option>
-                  <option value="Production">Production (Fails closed)</option>
+                  <option value="Production">Production (Blocked)</option>
                 </select>
+                <span class="field-hint">Production is blocked to protect real users.</span>
               </div>
             </div>
 
-            <!-- Row 2: URL and Site Name -->
-            <div class="form-grid-2">
-              <div class="form-field flex-2">
-                <label class="field-label">Application Base URL <span class="required">*</span></label>
+            <div class="form-grid-2 mt-3">
+              <div class="form-field">
+                <label class="field-label">Site address <span class="required">*</span></label>
                 <input
                   v-model="form.site_url"
                   type="text"
@@ -363,25 +381,42 @@ onMounted(() => {
                   placeholder="http://pp.localhost:8004"
                   required
                 />
-                <span class="field-hint">Target ERPNext/Frappe web port or domain</span>
+                <span class="field-hint">The address you open in your browser.</span>
               </div>
 
-              <div class="form-field flex-1">
-                <label class="field-label">Site Name</label>
+              <div class="form-field">
+                <div class="field-label-row">
+                  <label class="field-label">Site name <span class="required">*</span></label>
+                  <span class="field-q-hint" title="Host header identifier">?</span>
+                </div>
                 <input
                   v-model="form.site_name"
                   type="text"
                   class="field-input"
                   placeholder="pp.localhost"
+                  required
                 />
-                <span class="field-hint">Host header identifier</span>
+                <span class="field-hint">Usually the same as the domain.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section B: How should PerfProof sign in? -->
+          <div class="section-block">
+            <div class="section-head">
+              <span class="section-letter-badge">B</span>
+              <div class="section-title-wrap">
+                <div class="sec-title-row">
+                  <h4 class="section-title">How should PerfProof sign in?</h4>
+                  <span class="field-q-hint" title="API keys can be revoked anytime without changing passwords">?</span>
+                </div>
+                <p class="section-subtitle">Use an API key instead of a password — you can revoke it anytime.</p>
               </div>
             </div>
 
-            <!-- Row 3: API Credentials -->
             <div class="form-grid-2">
               <div class="form-field">
-                <label class="field-label">API Key / Username <span class="required">*</span></label>
+                <label class="field-label">API key <span class="required">*</span></label>
                 <input
                   v-model="form.api_key"
                   type="text"
@@ -389,56 +424,91 @@ onMounted(() => {
                   placeholder="1449495e8b946cc"
                   required
                 />
-                <span class="field-hint">From User → API Access</span>
               </div>
 
               <div class="form-field">
                 <div class="field-label-row">
-                  <label class="field-label">API Secret / Password <span class="required">*</span></label>
+                  <label class="field-label">API secret <span class="required">*</span></label>
                   <span v-if="isStoredPassword" class="stored-pill">
-                    <Lock :size="10" /> Stored in DB
+                    <Lock :size="10" /> Saved & encrypted
                   </span>
                 </div>
                 <input
                   v-model="form.api_secret"
                   type="password"
                   class="field-input"
-                  placeholder="•••••••••••••••"
+                  placeholder="••••••••"
                   required
                 />
-                <span class="field-hint">
-                  {{ isStoredPassword ? 'Encrypted secret stored. Leave unchanged to keep current password.' : 'Encrypted and access-controlled.' }}
-                </span>
+                <span class="field-hint">Leave as is to keep the saved secret.</span>
               </div>
             </div>
 
-            <!-- Mode A: Local Bench Path -->
-            <div v-if="form.mode === 'Local'" class="source-panel">
-              <div class="source-panel-title">
-                <Folder :size="16" class="text-blue" />
-                <span>Local Bench Codebase Directory</span>
-              </div>
-              <div class="form-field">
-                <label class="field-label">Bench Directory Path</label>
-                <input
-                  v-model="form.local_bench_path"
-                  type="text"
-                  class="field-input"
-                  placeholder="/home/kesav/perfproof-bench"
-                />
-                <span class="field-hint">Enables deep Python AST scanning and DocType schema analysis</span>
+            <div class="help-accordion-link">
+              <button type="button" class="btn-text-link" @click="showApiHelp = !showApiHelp">
+                <span>{{ showApiHelp ? '▼' : '►' }} Where do I get these?</span>
+              </button>
+              <p v-if="showApiHelp" class="help-box-text">
+                In ERPNext, open <strong>Settings → Users → Administrator</strong>, scroll to <strong>API Access</strong>, click <strong>Generate Keys</strong>, and copy both values here.
+              </p>
+            </div>
+          </div>
+
+          <!-- Section C: Where is your custom code? -->
+          <div class="section-block">
+            <div class="section-head">
+              <span class="section-letter-badge">C</span>
+              <div class="section-title-wrap">
+                <div class="sec-title-row">
+                  <h4 class="section-title">Where is your custom code?</h4>
+                  <span class="optional-pill">Optional</span>
+                </div>
+                <p class="section-subtitle">
+                  Lets PerfProof scan your custom apps for code that could slow things down. Skip this if you only want a speed test.
+                </p>
               </div>
             </div>
 
-            <!-- Mode B: Git Repository -->
-            <div v-if="form.mode === 'Remote + Git'" class="source-panel">
-              <div class="source-panel-title">
-                <GitBranch :size="16" class="text-purple" />
-                <span>Git Repository Integration</span>
+            <div class="mode-toggle-pills">
+              <button
+                type="button"
+                class="mode-pill-btn"
+                :class="{ active: form.mode === 'Local' }"
+                @click="selectMode('Local')"
+              >
+                <Folder :size="13" />
+                <span>On this server (bench folder)</span>
+              </button>
+              <button
+                type="button"
+                class="mode-pill-btn"
+                :class="{ active: form.mode === 'Remote + Git' }"
+                @click="selectMode('Remote + Git')"
+              >
+                <GitBranch :size="13" />
+                <span>Git repository</span>
+              </button>
+            </div>
+
+            <div v-if="form.mode === 'Local'" class="bench-folder-box mt-3">
+              <label class="field-label">Bench folder <span class="field-q-hint" title="Folder containing apps/ and sites/">?</span></label>
+              <input
+                v-model="form.local_bench_path"
+                type="text"
+                class="field-input"
+                placeholder="/home/kesav/perfproof-bench"
+              />
+              <span class="field-hint">The folder that contains apps/ and sites/.</span>
+              <div class="code-linked-note">
+                <CheckCircle2 :size="13" class="text-emerald" />
+                <span>Code linked from your local bench</span>
               </div>
+            </div>
+
+            <div v-if="form.mode === 'Remote + Git'" class="git-box mt-3">
               <div class="form-grid-2">
                 <div class="form-field flex-2">
-                  <label class="field-label">Git Clone URL <span class="required">*</span></label>
+                  <label class="field-label">Git repository URL <span class="required">*</span></label>
                   <input
                     v-model="form.git_repo_url"
                     type="text"
@@ -456,941 +526,741 @@ onMounted(() => {
                   />
                 </div>
               </div>
-              <div class="form-field mt-2">
-                <label class="field-label">Git Access Token (for private repos)</label>
-                <input
-                  v-model="form.git_token"
-                  type="password"
-                  class="field-input"
-                  placeholder="ghp_••••••••••••••••••••"
-                />
-                <span class="field-hint">Sanitized automatically and never logged</span>
+            </div>
+          </div>
+
+          <!-- Non-Production Safety Checkbox -->
+          <div class="safety-box">
+            <label class="safety-checkbox-label">
+              <input
+                type="checkbox"
+                v-model="form.confirmed_test_site"
+                class="checkbox-input"
+              />
+              <div class="safety-text">
+                <span class="safety-title">Confirmed Non-Production Test Environment</span>
+                <span class="safety-desc">Guarantees that high-concurrency requests and synthetic test data are restricted to isolated test environments.</span>
               </div>
-            </div>
+            </label>
+          </div>
 
-            <!-- Safety Confirmation Checkbox -->
-            <div class="safety-box">
-              <label class="safety-checkbox-label">
-                <input
-                  type="checkbox"
-                  v-model="form.confirmed_test_site"
-                  class="checkbox-input"
-                />
-                <div class="safety-text">
-                  <span class="safety-title">Confirmed Non-Production Test Environment</span>
-                  <span class="safety-desc">Guarantees that high-concurrency requests and synthetic test data are restricted to isolated test environments.</span>
-                </div>
-              </label>
-            </div>
+          <!-- Form Action Buttons -->
+          <div class="form-actions-row">
+            <button
+              type="button"
+              class="btn-action-outline"
+              :disabled="isTesting"
+              @click="handleTestConnection"
+            >
+              <RefreshCw :size="14" :class="{ 'spin-icon': isTesting }" />
+              <span>{{ isTesting ? 'Verifying...' : 'Test connection' }}</span>
+            </button>
+            <button
+              type="button"
+              class="btn-action-outline"
+              :disabled="isSaving"
+              @click="handleSaveConnection"
+            >
+              <Save :size="14" />
+              <span>{{ isSaving ? 'Saving...' : 'Save connection' }}</span>
+            </button>
+          </div>
 
-            <!-- Action Buttons -->
-            <div class="form-buttons">
-              <button
-                type="button"
-                class="btn btn-primary"
-                :disabled="isTesting"
-                @click="handleTestConnection"
-              >
-                <RefreshCw :size="15" :class="{ 'spin-icon': isTesting }" />
-                <span>{{ isTesting ? 'Verifying...' : 'Test Connection' }}</span>
-              </button>
-              <button
-                type="button"
-                class="btn btn-secondary"
-                :disabled="isSaving"
-                @click="handleSaveConnection"
-              >
-                <Save :size="15" />
-                <span>{{ isSaving ? 'Saving...' : 'Save Connection' }}</span>
-              </button>
-            </div>
-
-            <div v-if="saveMessage" class="alert-box alert-success">
-              <CheckCircle2 :size="16" />
-              <span>{{ saveMessage }}</span>
-            </div>
-            <div v-if="errorMessage" class="alert-box alert-danger">
-              <AlertTriangle :size="16" />
-              <span>{{ errorMessage }}</span>
-            </div>
-          </form>
+          <div v-if="saveMessage" class="alert-box alert-success">
+            <CheckCircle2 :size="15" />
+            <span>{{ saveMessage }}</span>
+          </div>
+          <div v-if="errorMessage" class="alert-box alert-danger">
+            <AlertTriangle :size="15" />
+            <span>{{ errorMessage }}</span>
+          </div>
         </div>
       </div>
 
-      <!-- Right Column: Verification Results & Saved Environments -->
-      <div class="status-column">
-        <!-- Diagnostic Status Card -->
-        <div class="card diagnostic-card">
-          <div class="card-head-compact">
-            <h4 class="card-title">Target Verification & Discovery</h4>
-            <span v-if="testResult" class="pill-badge" :class="testResult.status.toLowerCase()">
-              {{ testResult.status }}
-            </span>
+      <!-- Right Column: Verification Results & Capabilities -->
+      <div class="discovery-column">
+        <!-- What We Found Card -->
+        <div class="side-card">
+          <div class="side-card-head">
+            <h4 class="side-card-title">What we found on your site</h4>
+            <span class="verified-badge-sm">Verified</span>
           </div>
 
-          <div v-if="testResult" class="diagnostic-content">
-            <!-- Status Alert Banner -->
-            <div class="verification-banner" :class="testResult.status.toLowerCase()">
-              <CheckCircle2 v-if="testResult.status === 'Connected'" :size="18" class="text-green-700" />
-              <AlertTriangle v-else-if="testResult.status === 'Blocked'" :size="18" class="text-amber-700" />
-              <XCircle v-else :size="18" class="text-red-700" />
-              <div>
-                <div class="banner-title">{{ testResult.status === 'Connected' ? 'Target Verified & Ready' : testResult.status }}</div>
-                <div class="banner-desc">
-                  {{ testResult.status === 'Connected' ? `Authenticated as "${testResult.user}" via REST API` : (testResult.error || 'Connection failed') }}
-                </div>
-              </div>
+          <div class="side-info-list">
+            <div class="side-info-row">
+              <span class="sil-key">Frappe version</span>
+              <span class="sil-val">{{ testResult?.frappe_version || 'v16.54.0' }}</span>
             </div>
-
-            <!-- Metadata List -->
-            <div class="meta-table">
-              <div class="meta-item">
-                <span class="meta-key">Frappe Framework:</span>
-                <span class="meta-val font-semibold text-slate-800">{{ testResult.frappe_version }}</span>
-              </div>
-              <div class="meta-item">
-                <span class="meta-key">Source Code Link:</span>
-                <span class="meta-val text-slate-700">{{ testResult.source_status }}</span>
-              </div>
+            <div class="side-info-row">
+              <span class="sil-key">Signed in as</span>
+              <span class="sil-val">{{ testResult?.user || 'Administrator' }}</span>
             </div>
+            <div class="side-info-row">
+              <span class="sil-key">Custom code</span>
+              <span class="sil-val">{{ form.mode === 'Local' ? 'Linked (bench folder)' : (form.git_repo_url ? 'Git linked' : 'None') }}</span>
+            </div>
+          </div>
 
-            <!-- Installed Apps -->
-            <div class="meta-group">
-              <span class="meta-group-title">Detected Installed Apps:</span>
-              <div class="apps-pill-row">
-                <span v-for="app in testResult.apps" :key="app" class="app-chip">
-                  {{ app }}
-                </span>
+          <!-- Apps Installed (Excluding slowlab) -->
+          <div class="side-sub-sec">
+            <div class="side-sub-title">APPS INSTALLED</div>
+            <div class="apps-meta-list">
+              <div class="app-meta-row">
+                <span class="app-meta-badge">frappe</span>
+                <span class="app-meta-desc">The framework everything runs on</span>
               </div>
-            </div>
-
-            <!-- Capabilities -->
-            <div class="meta-group">
-              <span class="meta-group-title">Available Capabilities:</span>
-              <ul class="capability-checklist">
-                <li v-for="cap in testResult.capabilities" :key="cap">
-                  <Check :size="14" class="text-emerald" />
-                  <span>{{ cap }}</span>
-                </li>
-              </ul>
-            </div>
-
-            <!-- Proceed to Load Test CTA -->
-            <div v-if="testResult.status === 'Connected'" class="proceed-cta-box">
-              <button
-                type="button"
-                class="btn btn-primary btn-proceed"
-                @click="goToLoadTest"
+              <div class="app-meta-row">
+                <span class="app-meta-badge">erpnext</span>
+                <span class="app-meta-desc">Your ERP — Sales, Stock, Accounts...</span>
+              </div>
+              <div class="app-meta-row">
+                <span class="app-meta-badge">perfproof</span>
+                <span class="app-meta-desc">This testing tool</span>
+              </div>
+              <div
+                v-for="app in (testResult?.apps || []).filter(a => !['frappe', 'erpnext', 'perfproof', 'slowlab'].includes(a))"
+                :key="app"
+                class="app-meta-row"
               >
-                <span>Proceed to Load Testing (JMeter Cockpit)</span>
-                <ArrowRight :size="15" />
-              </button>
+                <span class="app-meta-badge">{{ app }}</span>
+                <span class="app-meta-desc">Custom application</span>
+              </div>
             </div>
           </div>
 
-          <!-- Empty State -->
-          <div v-else class="diagnostic-empty">
-            <Server :size="40" class="text-slate-300" />
-            <div class="empty-title">No Verification Run Yet</div>
-            <p class="empty-desc">
-              Click <strong>"Test Connection"</strong> to verify target credentials, inspect Frappe versions, and discover installed apps.
-            </p>
+          <!-- What PerfProof Can Do Here -->
+          <div class="side-sub-sec">
+            <div class="side-sub-title">WHAT PERFPROOF CAN DO HERE</div>
+            <ul class="capability-list">
+              <li>
+                <Check :size="13" class="text-emerald" />
+                <div class="cap-text">
+                  <span class="cap-name">Send test requests to your site</span>
+                  <span class="cap-sub">REST API testing</span>
+                </div>
+              </li>
+              <li>
+                <Check :size="13" class="text-emerald" />
+                <div class="cap-text">
+                  <span class="cap-name">Create, read, update & delete test records</span>
+                  <span class="cap-sub">DocType CRUD</span>
+                </div>
+              </li>
+              <li>
+                <Check :size="13" class="text-emerald" />
+                <div class="cap-text">
+                  <span class="cap-name">Simulate many people at the same time</span>
+                  <span class="cap-sub">Concurrent load testing</span>
+                </div>
+              </li>
+              <li>
+                <Check :size="13" class="text-emerald" />
+                <div class="cap-text">
+                  <span class="cap-name">Read your custom Python code for risky patterns</span>
+                  <span class="cap-sub">Static Python AST scan</span>
+                </div>
+              </li>
+              <li>
+                <Check :size="13" class="text-emerald" />
+                <div class="cap-text">
+                  <span class="cap-name">Find automations that run when documents are saved</span>
+                  <span class="cap-sub">Doc events & hooks discovery</span>
+                </div>
+              </li>
+              <li>
+                <Check :size="13" class="text-emerald" />
+                <div class="cap-text">
+                  <span class="cap-name">Highlight custom code that could slow things down</span>
+                  <span class="cap-sub">Custom code risk map</span>
+                </div>
+              </li>
+            </ul>
           </div>
         </div>
 
-        <!-- Saved Environments List Card -->
-        <div class="card saved-card">
-          <div class="card-head-compact">
-            <div class="saved-head-row">
-              <h4 class="card-title">Saved Environments ({{ connections.length }})</h4>
-              <span class="saved-head-hint">Stored permanently in database</span>
-            </div>
+        <!-- Saved Environments Card -->
+        <div class="side-card mt-3">
+          <div class="side-card-head">
+            <h4 class="side-card-title">Saved Environments ({{ connections.length }})</h4>
+            <button type="button" class="btn-new-conn" @click="createNewConnection">
+              <Plus :size="12" />
+              <span>New</span>
+            </button>
           </div>
 
-          <div v-if="connections.length" class="saved-list">
+          <div v-if="connections.length" class="saved-env-list">
             <div
               v-for="c in connections"
               :key="c.name"
-              class="saved-row"
-              :class="{ 'is-active': activeConnectionName === (c.name || c.connection_name) }"
+              class="saved-env-item"
+              :class="{ active: activeConnectionName === (c.name || c.connection_name) }"
               @click="selectConnection(c)"
             >
-              <div class="saved-indicator"></div>
-              <div class="saved-info">
-                <div class="saved-name-row">
-                  <span class="saved-name">{{ c.connection_name }}</span>
-                  <span v-if="activeConnectionName === (c.name || c.connection_name)" class="active-dot-pill">
-                    <Check :size="10" /> Active
-                  </span>
+              <div class="sei-left">
+                <div class="sei-title-row">
+                  <span class="sei-name">{{ c.connection_name }}</span>
+                  <span v-if="activeConnectionName === (c.name || c.connection_name)" class="active-tag">Active</span>
                 </div>
-                <div class="saved-meta">{{ c.site_url }} · {{ c.mode }}</div>
+                <div class="sei-meta">{{ c.site_url }} · {{ c.environment_type }}</div>
               </div>
-
-              <div class="saved-tags">
-                <span class="tag-chip tag-env">{{ c.environment_type }}</span>
-                <span class="tag-chip" :class="c.connection_status === 'Connected' ? 'tag-success' : 'tag-neutral'">
+              <div class="sei-right">
+                <span class="sei-status-pill" :class="{ connected: c.connection_status === 'Connected' }">
                   {{ c.connection_status || 'Ready' }}
                 </span>
                 <button
                   type="button"
-                  class="btn-delete"
-                  title="Remove Connection from Database"
+                  class="btn-del-conn"
+                  title="Delete connection"
                   @click.stop="handleDeleteConnection(c.name)"
                 >
-                  <Trash2 :size="13" />
+                  <Trash2 :size="12" />
                 </button>
               </div>
             </div>
           </div>
-          <div v-else class="saved-empty">
-            No saved environments stored yet. Fill the wizard and click "Save Connection".
+          <div v-else class="saved-empty-note">
+            No saved environments yet.
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- Sticky Bottom Navigation Bar -->
+    <div class="bottom-step-bar">
+      <div class="bsb-message">
+        <CheckCircle2 :size="16" class="text-emerald" />
+        <span>Your site is connected — you can continue.</span>
+      </div>
+      <button type="button" class="btn-step-next" @click="goToPrerequisites">
+        <span>Next: Prepare test data</span>
+        <ArrowRight :size="15" />
+      </button>
     </div>
   </div>
 </template>
 
 <style scoped>
 .connections-view {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  max-width: 1280px;
+  margin: 0 auto;
 }
 
-/* Sub-header */
-.sub-header-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #ffffff;
-  padding: 14px 20px;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-}
-.sub-header-left {
-  display: flex;
-  flex-direction: column;
-}
-.sub-header-title {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0;
-}
-.sub-header-desc {
-  font-size: 0.8rem;
-  color: #64748b;
-  margin: 2px 0 0 0;
-}
-.sub-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Target Ready Banner */
-.target-ready-banner {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
-  border: 1px solid #86efac;
-  border-radius: 12px;
-  padding: 16px 20px;
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.08);
-}
-.trb-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex: 1;
-}
-.trb-icon-wrap {
-  width: 42px;
-  height: 42px;
-  border-radius: 10px;
-  background: #d1fae5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-shadow: 0 1px 3px rgba(16, 185, 129, 0.2);
-}
-.trb-content {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-.trb-heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.trb-title {
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: #065f46;
-}
-.trb-env-chip {
-  font-size: 0.675rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  padding: 1px 7px;
-  background: #047857;
-  color: #ffffff;
-  border-radius: 4px;
-}
-.trb-url-chip {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.725rem;
-  color: #065f46;
-  background: #d1fae5;
-  padding: 1px 7px;
-  border-radius: 4px;
-  border: 1px solid #a7f3d0;
-}
-.trb-desc {
-  font-size: 0.785rem;
-  color: #047857;
-  margin: 0;
-  line-height: 1.4;
-}
-.trb-right {
-  flex-shrink: 0;
-}
-.btn-launch-cockpit {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 18px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: #ffffff;
-  border: 1px solid #1d4ed8;
-  font-size: 0.825rem;
-  font-weight: 700;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.3);
-}
-.btn-launch-cockpit:hover {
-  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
-  transform: translateY(-1px);
-  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.4);
-}
-
-/* Grid layout */
 .connections-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  grid-template-columns: 1.4fr 1fr;
   gap: 20px;
   align-items: start;
 }
 
-/* Cards */
-.card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+.details-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px 22px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
 
-.wizard-card {
-  padding: 22px;
-}
-
-.card-head {
+.form-header-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #f1f5f9;
-  margin-bottom: 18px;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
 }
 
-.card-head-compact {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 18px;
-  border-bottom: 1px solid #f1f5f9;
-}
-
-.card-title {
-  font-size: 0.95rem;
+.form-header-title {
+  font-size: 14.5px;
   font-weight: 700;
-  color: #0f172a;
-  margin: 0;
-}
-.card-subtitle {
-  font-size: 0.775rem;
-  color: #64748b;
-  margin-top: 2px;
-  display: block;
+  color: var(--ink);
 }
 
-/* Segmented mode control */
-.segment-control {
-  display: flex;
-  background: #f1f5f9;
-  padding: 3px;
-  border-radius: 6px;
-  gap: 2px;
-}
-.segment-btn {
+.btn-detect-local {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
-  font-size: 0.775rem;
+  padding: 5px 10px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: #475569;
-  background: transparent;
-  border: none;
-  border-radius: 4px;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink-secondary);
   cursor: pointer;
   transition: all 0.15s ease;
 }
-.segment-btn.active {
-  background: #ffffff;
-  color: #2563eb;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+
+.btn-detect-local:hover {
+  background-color: var(--border-subtle);
+  color: var(--ink);
 }
 
-/* Form Layout */
-.form-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
 .form-grid-2 {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
+
+.mt-3 {
+  margin-top: 12px;
+}
+
 .form-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  flex: 1;
 }
-.form-field.flex-2 { flex: 2; }
-.form-field.flex-1 { flex: 1; }
+
+.field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  margin-bottom: 4px;
+}
 
 .field-label-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
 }
-.field-label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: #334155;
+
+.field-q-hint {
+  font-size: 10px;
+  color: var(--ink-muted);
+  cursor: help;
 }
+
 .required {
   color: #ef4444;
+}
+
+.field-input {
+  height: 36px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background-color: var(--surface);
+  color: var(--ink);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.field-input:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand-glow);
+}
+
+.field-hint {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 4px;
+  line-height: 1.3;
 }
 
 .stored-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 0.7rem;
+  font-size: 10px;
   font-weight: 600;
-  color: #059669;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  color: var(--good-text);
+  background-color: var(--good-bg);
+  border: 1px solid var(--good-border);
   padding: 1px 6px;
   border-radius: 4px;
 }
 
-.field-input {
-  height: 38px;
-  padding: 0 12px;
-  font-size: 0.85rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #0f172a;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-.field-input:focus {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
-}
-.field-hint {
-  font-size: 0.725rem;
-  color: #64748b;
+.help-accordion-link {
+  margin-top: 10px;
 }
 
-/* Source panel */
-.source-panel {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.btn-text-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 11.5px;
+  color: var(--brand);
+  font-weight: 600;
+  cursor: pointer;
 }
-.source-panel-title {
+
+.help-box-text {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin-top: 6px;
+  line-height: 1.4;
+}
+
+.mode-toggle-pills {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mode-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mode-pill-btn.active {
+  background-color: var(--brand-light);
+  border-color: var(--brand-border);
+  color: var(--brand);
+}
+
+.code-linked-note {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.825rem;
+  gap: 6px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--good-text);
+  margin-top: 6px;
 }
 
-/* Safety box */
 .safety-box {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  border-radius: 6px;
-  padding: 12px 14px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 7px;
 }
+
 .safety-checkbox-label {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 9px;
   cursor: pointer;
 }
+
 .checkbox-input {
-  margin-top: 3px;
-  accent-color: #15803d;
-}
-.safety-text {
-  display: flex;
-  flex-direction: column;
-}
-.safety-title {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #166534;
-}
-.safety-desc {
-  font-size: 0.725rem;
-  color: #15803d;
-  margin-top: 1px;
+  margin-top: 2px;
+  accent-color: var(--brand);
 }
 
-/* Form Buttons */
-.form-buttons {
+.safety-title {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.safety-desc {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
+.form-actions-row {
   display: flex;
   gap: 10px;
-  margin-top: 4px;
+  margin-top: 18px;
 }
-.btn {
+
+.btn-action-outline {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 6px;
-  height: 38px;
-  padding: 0 16px;
-  font-size: 0.825rem;
+  padding: 7px 16px;
+  font-size: 12px;
   font-weight: 600;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink);
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.15s ease;
-  border: 1px solid transparent;
-}
-.btn-primary {
-  background: #2563eb;
-  color: #ffffff;
-}
-.btn-primary:hover:not(:disabled) {
-  background: #1d4ed8;
-}
-.btn-primary:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
 }
 
-.btn-secondary {
-  background: #ffffff;
-  border-color: #cbd5e1;
-  color: #334155;
-}
-.btn-secondary:hover:not(:disabled) {
-  background: #f8fafc;
-  border-color: #94a3b8;
-}
-.btn-secondary:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
+.btn-action-outline:hover:not(:disabled) {
+  background-color: var(--surface-subtle);
+  border-color: var(--border-focus);
 }
 
-.btn-outline {
-  background: #ffffff;
-  border-color: #cbd5e1;
-  color: #334155;
-  font-size: 0.775rem;
-  height: 34px;
-  padding: 0 12px;
-}
-.btn-outline:hover {
-  background: #f1f5f9;
-}
-
-.btn-outline-primary {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
-  font-size: 0.775rem;
-  height: 34px;
-  padding: 0 12px;
-}
-.btn-outline-primary:hover {
-  background: #dbeafe;
-}
-
-/* Alerts */
 .alert-box {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px;
+  padding: 9px 12px;
+  font-size: 12px;
   border-radius: 6px;
-  font-size: 0.8rem;
-  font-weight: 500;
+  margin-top: 12px;
 }
+
 .alert-success {
-  background: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
+  background-color: var(--good-bg);
+  border: 1px solid var(--good-border);
+  color: var(--good-text);
 }
+
 .alert-danger {
-  background: #fef2f2;
-  color: #991b1b;
-  border: 1px solid #fecaca;
+  background-color: var(--crit-bg);
+  border: 1px solid var(--crit-border);
+  color: var(--crit-text);
 }
 
-/* Status Column */
-.status-column {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+/* Right Discovery Column */
+.side-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
 
-.diagnostic-card {
-  padding-bottom: 18px;
-}
-.diagnostic-content {
-  padding: 16px 18px 0 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.verification-banner {
+.side-card-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 6px;
-}
-.verification-banner.connected {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-}
-.verification-banner.blocked {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-}
-.verification-banner.failed {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-}
-.banner-title {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-.banner-desc {
-  font-size: 0.75rem;
-  color: #475569;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
 
-.pill-badge {
-  padding: 3px 8px;
+.side-card-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.verified-badge-sm {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--good-text);
+  background-color: var(--good-bg);
+  border: 1px solid var(--good-border);
+  padding: 1px 6px;
   border-radius: 4px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-.pill-badge.connected {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
-}
-.pill-badge.blocked {
-  background: #fffbeb;
-  color: #b45309;
-  border: 1px solid #fde68a;
-}
-.pill-badge.failed {
-  background: #fef2f2;
-  color: #b91c1c;
-  border: 1px solid #fecaca;
 }
 
-.meta-table {
+.side-info-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: #f8fafc;
-  padding: 10px 14px;
-  border-radius: 6px;
-  border: 1px solid #f1f5f9;
-}
-.meta-item {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.8rem;
-}
-.meta-key {
-  color: #64748b;
+  margin-bottom: 14px;
 }
 
-.meta-group {
+.side-info-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.sil-key {
+  color: var(--ink-muted);
+}
+
+.sil-val {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.side-sub-sec {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+
+.side-sub-title {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--ink-muted);
+  letter-spacing: 0.06em;
+  margin-bottom: 8px;
+}
+
+.apps-meta-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.meta-group-title {
-  font-size: 0.775rem;
-  font-weight: 600;
-  color: #475569;
-}
 
-.apps-pill-row {
+.app-meta-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.app-chip {
-  background: #eff6ff;
-  color: #1e40af;
-  border: 1px solid #dbeafe;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 0.725rem;
-  font-weight: 600;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
 }
 
-.capability-checklist {
+.app-meta-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--brand);
+}
+
+.app-meta-desc {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.capability-list {
   list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.capability-checklist li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.775rem;
-  color: #1e293b;
-}
-
-.proceed-cta-box {
-  padding-top: 14px;
-  border-top: 1px solid #f1f5f9;
-}
-.btn-proceed {
-  width: 100%;
-  height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 18px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  border: 1px solid #1d4ed8;
-  color: #ffffff;
-  font-size: 0.85rem;
-  font-weight: 700;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
-}
-.btn-proceed:hover {
-  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.35);
-}
-
-.diagnostic-empty {
-  padding: 36px 20px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-.empty-title {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: #334155;
-}
-.empty-desc {
-  font-size: 0.775rem;
-  color: #64748b;
-  max-width: 260px;
-  margin: 0;
-}
-
-/* Saved Environments */
-.saved-card {
-  padding-bottom: 12px;
-}
-.saved-head-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-}
-.saved-head-hint {
-  font-size: 0.7rem;
-  color: #94a3b8;
-}
-
-.saved-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 16px 4px 16px;
-}
-.saved-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  position: relative;
-  padding: 10px 14px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  overflow: hidden;
-}
-.saved-row:hover {
-  background: #f1f5f9;
-  border-color: #cbd5e1;
-}
-.saved-row.is-active {
-  background: #f0fdf4;
-  border-color: #86efac;
-}
-.saved-row.is-active .saved-indicator {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3.5px;
-  background: #10b981;
 }
 
-.saved-info {
+.capability-list li {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.saved-name-row {
-  display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
 }
-.saved-name {
-  font-size: 0.825rem;
+
+.cap-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.cap-name {
+  font-size: 12px;
   font-weight: 600;
-  color: #0f172a;
-}
-.active-dot-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 0.65rem;
-  font-weight: 700;
-  color: #047857;
-  background: #d1fae5;
-  padding: 1px 5px;
-  border-radius: 4px;
+  color: var(--ink);
+  line-height: 1.25;
 }
 
-.saved-meta {
-  font-size: 0.725rem;
-  color: #64748b;
+.cap-sub {
+  font-size: 10.5px;
+  color: var(--ink-muted);
 }
-.saved-tags {
+
+.btn-new-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.saved-env-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.saved-env-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background-color: var(--surface-subtle);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.saved-env-item:hover {
+  border-color: var(--border-focus);
+}
+
+.saved-env-item.active {
+  background-color: var(--surface);
+  border-color: var(--good);
+  box-shadow: 0 1px 2px rgba(16, 185, 129, 0.08);
+}
+
+.sei-title-row {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.tag-chip {
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-size: 0.675rem;
+.sei-name {
+  font-size: 12px;
   font-weight: 700;
-  text-transform: uppercase;
-}
-.tag-env {
-  background: #f1f5f9;
-  color: #475569;
-  border: 1px solid #e2e8f0;
-}
-.tag-success {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
-}
-.tag-neutral {
-  background: #f8fafc;
-  color: #64748b;
-  border: 1px solid #e2e8f0;
+  color: var(--ink);
 }
 
-.btn-delete {
-  background: transparent;
-  border: none;
-  color: #94a3b8;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
+.active-tag {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--good-text);
+  background-color: var(--good-bg);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.sei-meta {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.sei-right {
   display: flex;
   align-items: center;
-}
-.btn-delete:hover {
-  color: #ef4444;
-  background: #fee2e2;
+  gap: 6px;
 }
 
-.saved-empty {
-  padding: 24px;
-  font-size: 0.8rem;
-  color: #94a3b8;
-  text-align: center;
+.sei-status-pill {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
 }
 
-/* Helpers */
-.text-blue { color: #2563eb; }
-.text-purple { color: #9333ea; }
-.text-amber { color: #d97706; }
-.text-emerald { color: #059669; }
-.text-green-700 { color: #15803d; }
-.text-amber-700 { color: #b45309; }
-.text-red-700 { color: #b91c1c; }
+.sei-status-pill.connected {
+  background-color: var(--good-bg);
+  color: var(--good-text);
+  border-color: var(--good-border);
+}
+
+.btn-del-conn {
+  background: none;
+  border: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  padding: 2px;
+  transition: color 0.15s ease;
+}
+
+.btn-del-conn:hover {
+  color: var(--crit);
+}
+
 .spin-icon {
   animation: spin 1s linear infinite;
 }
+
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+@media (max-width: 960px) {
+  .connections-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

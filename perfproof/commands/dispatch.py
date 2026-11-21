@@ -189,7 +189,7 @@ def dispatch(
         click.echo("Target Function Trace:")
         for m in [
             "erpnext.selling.doctype.sales_order.sales_order.SalesOrder.validate",
-            "slowlab.sales_order_hooks.on_sales_order_validate",
+            "custom_app.sales_order_hooks.on_sales_order_validate",
         ]:
             click.echo(f"  → Mapped Hook: {m}")
 

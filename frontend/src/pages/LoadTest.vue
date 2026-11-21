@@ -63,6 +63,10 @@ function setQuickVUs(vus) {
   testPlan.value.thread_group.virtual_users = vus
 }
 
+function goToReports() {
+  router.push('/reports')
+}
+
 // --- JMeter Load Testing State ---
 const templates = ref([])
 const selectedTemplateId = ref('sales_order_flow')
@@ -2362,6 +2366,18 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
+    </div>
+
+    <!-- Sticky Bottom Navigation Bar -->
+    <div class="bottom-step-bar">
+      <div class="bsb-message">
+        <CheckCircle2 :size="16" class="text-emerald" />
+        <span>{{ telemetry.totals.samples > 0 ? 'Load test complete — proceed to executive readiness report.' : 'Configure concurrency parameters and distributed workers above, then launch load test.' }}</span>
+      </div>
+      <button type="button" class="btn-step-next" @click="goToReports">
+        <span>Next: Go-live report</span>
+        <ArrowRight :size="15" />
+      </button>
     </div>
   </div>
 </template>

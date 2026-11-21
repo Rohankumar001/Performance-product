@@ -693,6 +693,18 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Sticky Bottom Navigation Bar -->
+    <div class="bottom-step-bar">
+      <div class="bsb-message">
+        <CheckCircle2 :size="16" class="text-emerald" />
+        <span>{{ allReady ? 'Prerequisites verified and ready — proceed to load test.' : 'Review prerequisites above, or auto-provision test data.' }}</span>
+      </div>
+      <button type="button" class="btn-step-next" @click="proceedToLoadTest">
+        <span>Next: Run the load test</span>
+        <ArrowRight :size="15" />
+      </button>
+    </div>
   </div>
 </template>
 

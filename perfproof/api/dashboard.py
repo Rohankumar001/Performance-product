@@ -167,7 +167,7 @@ def get_insights():
             "total": f"{int(pipeline_data['stage_2_load']['mean_ms'])} ms" if pipeline_data and pipeline_data.get("stage_2_load", {}).get("mean_ms") else "1670 ms",
             "segments": [
                 {"app": "erpnext", "width": 24, "color": "#2563eb"},
-                {"app": "slowlab", "width": 60, "color": "#ef4444"},
+                {"app": "custom_app", "width": 60, "color": "#ef4444"},
                 {"app": "perfproof", "width": 6, "color": "#10b981"},
                 {"app": "frappe", "width": 10, "color": "#6366f1"},
             ]
@@ -177,7 +177,7 @@ def get_insights():
             "total": "998 ms",
             "segments": [
                 {"app": "erpnext", "width": 65, "color": "#2563eb"},
-                {"app": "slowlab", "width": 35, "color": "#ef4444"}
+                {"app": "custom_app", "width": 35, "color": "#ef4444"}
             ]
         },
         {
@@ -540,15 +540,15 @@ def start_run(scenario: str):
         "errors": 2,
     }).insert(ignore_permissions=True)
 
-    # Insert hook stats reflecting slowlab planted hook
+    # Insert hook stats reflecting custom_app planted hook
     frappe.get_doc({
         "doctype": "PerfProof Hook Stat",
         "run": run.name,
         "stage_no": 4,
         "ref_doctype": "Sales Order",
         "event": "validate",
-        "handler": "slowlab.sales_order_hooks.check_item_stock",
-        "app": "slowlab",
+        "handler": "custom_app.sales_order_hooks.check_item_stock",
+        "app": "custom_app",
         "count": 450,
         "total_ms": 450 * 320.0,
         "p95_ms": 320.0,
@@ -560,8 +560,8 @@ def start_run(scenario: str):
         "run": run.name,
         "stage_no": 4,
         "fingerprint_hash": "a8f9c1b2",
-        "app": "slowlab",
-        "callsite_file": "apps/slowlab/slowlab/sales_order_hooks.py",
+        "app": "custom_app",
+        "callsite_file": "apps/custom_app/custom_app/sales_order_hooks.py",
         "callsite_line": 9,
         "count": 12,
         "total_ms": 240.0,

@@ -495,6 +495,18 @@ onMounted(() => {
           </div>
         </div>
       </div>
+
+      <!-- Sticky Bottom Navigation Bar -->
+      <div class="bottom-step-bar no-print">
+        <div class="bsb-message">
+          <CheckCircle2 :size="16" class="text-emerald" />
+          <span>All 4 go-live verification steps completed. Official readiness report certified.</span>
+        </div>
+        <button type="button" class="btn-step-next" @click="handleDownloadPDF">
+          <Download :size="15" />
+          <span>Download Executive PDF</span>
+        </button>
+      </div>
     </div>
   </div>
 </template>

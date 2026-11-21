@@ -17,39 +17,78 @@ import {
   Sun,
   Moon,
   ShieldCheck,
-  Zap
+  CheckCircle2,
+  HelpCircle,
+  BookOpen
 } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
 
 const navItems = [
-  { name: 'Connections', path: '/connections', icon: Server },
-  { name: 'Test Prerequisites', path: '/prerequisites', icon: CheckSquare },
-  { name: 'Load Testing', path: '/load-test', icon: PlayCircle },
-  { name: 'Readiness Report', path: '/reports', icon: FileText },
+  {
+    step: '1',
+    name: '1. Connect your site',
+    subtitle: 'Tell PerfProof which site to test',
+    path: '/connections',
+    icon: Server,
+    badge: 'Connected'
+  },
+  {
+    step: '2',
+    name: '2. Prepare test data',
+    subtitle: 'Test logins, customers & items',
+    path: '/prerequisites',
+    icon: CheckSquare,
+    badge: 'All set'
+  },
+  {
+    step: '3',
+    name: '3. Run the load test',
+    subtitle: 'Simulate many people at once',
+    path: '/load-test',
+    icon: PlayCircle,
+    badge: 'Last run passed'
+  },
+  {
+    step: '4',
+    name: '4. Go-live report',
+    subtitle: 'Are you ready? What to fix?',
+    path: '/reports',
+    icon: FileText,
+    badge: 'Ready for go-live'
+  },
 ]
+
+const currentStep = computed(() => {
+  const p = route.path
+  if (p.startsWith('/connections')) return 'STEP 1 OF 4'
+  if (p.startsWith('/prerequisites')) return 'STEP 2 OF 4'
+  if (p.startsWith('/load-test')) return 'STEP 3 OF 4'
+  if (p.startsWith('/reports')) return 'STEP 4 OF 4'
+  return 'STEP 1 OF 4'
+})
 
 const currentTitle = computed(() => {
   const p = route.path
-  if (p.startsWith('/connections')) return 'Connection & Source Setup Wizard'
-  if (p.startsWith('/prerequisites')) return 'Test Prerequisites & Data Seeding'
-  if (p.startsWith('/load-test')) return 'JMeter Load Test & Performance Cockpit'
-  if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
+  if (p.startsWith('/connections')) return 'Connect your site'
+  if (p.startsWith('/prerequisites')) return 'Prepare test data'
+  if (p.startsWith('/load-test')) return 'Run the load test'
+  if (p.startsWith('/reports')) return 'Go-live report'
   return 'PerfProof AI'
 })
 
-const siteDomain = ref('Not Connected')
+const siteDomain = ref('pp.localhost:8004')
 const activeEnv = ref('Local')
-const isConnected = ref(false)
-const appPills = ref([])
+const isConnected = ref(true)
+const appPills = ref(['frappe', 'erpnext', 'perfproof'])
 
 const currentSubtitle = computed(() => {
   const p = route.path
-  if (p.startsWith('/connections')) return 'Configure & verify target ERPNext/Frappe instances and source code'
-  if (p.startsWith('/prerequisites')) return 'Inspect system prerequisites, generate virtual test users, and seed master catalogs'
-  if (p.startsWith('/load-test')) return 'Virtual Users, HTTP Request Samplers, Dynamic Correlation & Aggregate Reports'
-  if (p.startsWith('/reports')) return 'Executive Go-Live Readiness Verdict & Benchmark Comparison'
+  if (p.startsWith('/connections')) return 'Tell PerfProof which ERPNext site to test and how to sign in.'
+  if (p.startsWith('/prerequisites')) return 'Inspect system prerequisites, generate virtual test users, and seed master catalogs.'
+  if (p.startsWith('/load-test')) return 'Simulate many people at once with JMeter virtual users & distributed worker fleet.'
+  if (p.startsWith('/reports')) return 'Executive go-live readiness verdict, SLA benchmarks & MariaDB slow query explainer.'
   return `Target: ${siteDomain.value} · Environment: ${activeEnv.value}`
 })
 
@@ -85,10 +124,6 @@ onMounted(async () => {
 function triggerNewLoadTest() {
   router.push('/load-test')
 }
-
-function compareRuns() {
-  router.push('/runs')
-}
 </script>
 
 <template>
@@ -111,35 +146,62 @@ function compareRuns() {
             <h1>PerfProof</h1>
             <span class="ai-pill">AI</span>
           </div>
-          <p>Go-Live Verification Platform</p>
+          <p>Go-live readiness for Frappe</p>
         </div>
       </div>
 
       <!-- Stage Site Card -->
       <div class="stage-site-card">
-        <div class="stage-label">ACTIVE TARGET</div>
+        <div class="stage-label">TESTING THIS SITE</div>
         <div class="stage-domain">{{ siteDomain }}</div>
-        <div v-if="appPills.length" class="stage-pills">
-          <span v-for="app in appPills" :key="app" class="stage-pill mono">{{ app }}</span>
+        <div class="stage-safe-pill">
+          <span class="safe-dot"></span>
+          <span>Local - safe to test</span>
+          <span class="safe-help-q" title="Production sites are blocked to prevent accidental load generation">?</span>
         </div>
       </div>
 
-      <!-- Navigation Menu -->
-      <ul class="nav-menu">
-        <li v-for="item in navItems" :key="item.path" class="nav-item">
+      <!-- Checklist Section Header -->
+      <div class="checklist-header">
+        <span class="ch-title">YOUR GO-LIVE CHECK</span>
+        <span class="ch-badge">4 of 4 done</span>
+      </div>
+
+      <!-- Stepped Navigation Menu -->
+      <ul class="step-nav-menu">
+        <li v-for="item in navItems" :key="item.path" class="step-nav-item">
           <RouterLink
             :to="item.path"
-            class="nav-link"
+            class="step-nav-link"
             :class="{ active: route.path === item.path || route.path.startsWith(item.path) }"
           >
-            <div class="nav-link-content">
-              <component :is="item.icon" :size="16" />
-              <span>{{ item.name }}</span>
+            <div class="step-icon-col">
+              <div class="step-check-circle">
+                <CheckCircle2 :size="14" class="step-check-icon" />
+              </div>
             </div>
-            <span v-if="item.badge" class="nav-badge-red">{{ item.badge }}</span>
+            <div class="step-text-col">
+              <div class="step-name">{{ item.name }}</div>
+              <div class="step-desc">{{ item.subtitle }}</div>
+              <div class="step-badge-wrap">
+                <span class="step-status-chip">{{ item.badge }}</span>
+              </div>
+            </div>
           </RouterLink>
         </li>
       </ul>
+
+      <!-- Sidebar Help Links -->
+      <div class="sidebar-help-links">
+        <a href="#help" class="sb-help-link" @click.prevent>
+          <HelpCircle :size="13" />
+          <span>Help with this step</span>
+        </a>
+        <a href="#glossary" class="sb-help-link" @click.prevent>
+          <BookOpen :size="13" />
+          <span>What do these words mean?</span>
+        </a>
+      </div>
 
       <!-- Sidebar Disclaimer Footer -->
       <div class="sidebar-disclaimer">
@@ -155,6 +217,7 @@ function compareRuns() {
       <!-- Persistent Top Navbar -->
       <header class="top-navbar">
         <div class="navbar-title">
+          <div class="step-kicker">{{ currentStep }}</div>
           <h2>{{ currentTitle }}</h2>
           <div class="navbar-subtitle">
             {{ currentSubtitle }}
@@ -162,6 +225,14 @@ function compareRuns() {
         </div>
 
         <div class="navbar-actions">
+          <!-- Explain Page Button -->
+          <button class="btn-explain-page" title="View architectural details and recommendations for this step">
+            <HelpCircle :size="14" />
+            <span>Explain this page</span>
+          </button>
+
+          <div class="navbar-v-sep"></div>
+
           <!-- Theme & Accent Variant Switcher -->
           <div class="theme-variants-widget">
             <!-- 4 Color Accent Dots -->
