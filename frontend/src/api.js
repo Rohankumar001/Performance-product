@@ -108,6 +108,7 @@ export const api = {
   // MariaDB Slow Query Explainer & Index Recommendations
   getSlowQueries: (run_id) => callApi('load_test.get_slow_queries', { run_id }),
   explainQuery: (sql) => callApi('load_test.explain_query', { sql }),
+  applyIndex: (data) => callApi('optimizer.apply_index', data),
 
   // Executive Sign-Off Report & Official PDF Certification
   getExecutiveReport: (run_id) => callApi('load_test.get_executive_report', { run_id }),

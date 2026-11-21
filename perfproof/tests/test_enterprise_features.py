@@ -86,3 +86,4 @@ class TestEnterpriseFeatures(FrappeTestCase):
         self.assertGreater(len(pdf_bytes), 5000)
         # PDF magic byte signature (%PDF-)
         self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
+

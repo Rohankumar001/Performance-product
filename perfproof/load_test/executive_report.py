@@ -298,3 +298,4 @@ def generate_executive_pdf(run_id: Optional[str] = None) -> bytes:
     html_content = generate_executive_html(data)
     pdf_bytes = get_pdf(html_content)
     return pdf_bytes
+

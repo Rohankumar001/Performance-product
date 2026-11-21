@@ -183,3 +183,4 @@ def generate_distributed_telemetry(total_vus: int, throughput_rps: float, p95_la
         })
 
     return distributed_report
+

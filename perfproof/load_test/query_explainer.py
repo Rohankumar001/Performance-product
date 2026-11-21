@@ -152,3 +152,4 @@ def get_slow_queries_report(run_id: Optional[str] = None) -> List[Dict[str, Any]
         })
 
     return analyzed_queries
+

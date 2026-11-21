@@ -1,154 +1,293 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '@/api'
 import {
-  Server,
-  FileText,
-  PlayCircle,
-  CheckSquare,
+  store,
+  hostName,
+  stepStatuses,
+  completedStepsCount,
+  addToast
+} from '@/store'
+import { api } from '@/api'
+import HelpDrawer from '@/components/HelpDrawer.vue'
+import HowModal from '@/components/HowModal.vue'
+import ToastContainer from '@/components/ToastContainer.vue'
+import {
+  Check,
+  Shield,
+  HelpCircle,
+  ArrowRight,
+  ArrowLeft,
+  Download,
+  Activity,
+  Layers,
+  FileCheck2,
+  Sliders
 } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
 
-const navItems = [
-  { name: 'Connections', path: '/connections', icon: Server },
-  { name: 'Test Prerequisites', path: '/prerequisites', icon: CheckSquare },
-  { name: 'Load Testing', path: '/load-test', icon: PlayCircle },
-  { name: 'Readiness Report', path: '/reports', icon: FileText },
-]
+const routeStepMap = {
+  '/connections': 1,
+  '/prerequisites': 2,
+  '/load-test': 3,
+  '/reports': 4,
+}
 
-const currentTitle = computed(() => {
-  const p = route.path
-  if (p.startsWith('/connections')) return 'Connection & Source Setup Wizard'
-  if (p.startsWith('/prerequisites')) return 'Test Prerequisites & Data Seeding'
-  if (p.startsWith('/load-test')) return 'JMeter Load Test & Performance Cockpit'
-  if (p.startsWith('/reports')) return 'Go-Live Readiness Report'
-  return 'PerfProof'
+const stepRouteMap = {
+  1: '/connections',
+  2: '/prerequisites',
+  3: '/load-test',
+  4: '/reports',
+}
+
+watch(
+  () => route.path,
+  (newPath) => {
+    for (const [p, s] of Object.entries(routeStepMap)) {
+      if (newPath === p || newPath.startsWith(p)) {
+        store.step = s
+        break
+      }
+    }
+  },
+  { immediate: true }
+)
+
+const currentStep = computed(() => {
+  return stepStatuses.value[store.step - 1] || stepStatuses.value[0]
 })
 
-const siteDomain = ref('Not Connected')
-const activeEnv = ref('Local')
-const isConnected = ref(false)
-const appPills = ref([])
+const prevStep = computed(() => {
+  return store.step > 1 ? stepStatuses.value[store.step - 2] : null
+})
 
-const currentSubtitle = computed(() => {
-  const p = route.path
-  if (p.startsWith('/connections')) return 'Configure & verify target ERPNext/Frappe instances and source code'
-  if (p.startsWith('/prerequisites')) return 'Inspect system prerequisites, generate virtual test users, and seed master catalogs'
-  if (p.startsWith('/load-test')) return 'Virtual Users, HTTP Request Samplers, Dynamic Correlation & Aggregate Reports'
-  if (p.startsWith('/reports')) return 'Executive Go-Live Readiness Verdict & Benchmark Comparison'
-  return `Target: ${siteDomain.value} · Environment: ${activeEnv.value}`
+function goToStep(n) {
+  if (store.running && n !== 3) {
+    addToast('warn', 'A test is running', 'Please wait for it to finish.')
+    return
+  }
+  store.step = n
+  const targetRoute = stepRouteMap[n] || '/connections'
+  router.push(targetRoute)
+  window.scrollTo(0, 0)
+}
+
+function openHelp(tab = 'step') {
+  store.helpDrawerTab = tab
+  store.helpDrawerOpen = true
+}
+
+function handleFooterNext() {
+  if (store.step === 1) {
+    goToStep(2)
+  } else if (store.step === 2) {
+    goToStep(3)
+  } else if (store.step === 3) {
+    if (!store.ran) return
+    goToStep(4)
+  } else if (store.step === 4) {
+    const pdfUrl = api.downloadExecutivePdfUrl()
+    window.open(pdfUrl, '_blank')
+  }
+}
+
+const footerHint = computed(() => {
+  if (store.step === 1) {
+    return store.isConnected ? 'Target connected and verified.' : 'Configure and test target connection.'
+  }
+  if (store.step === 2) {
+    return store.users <= store.preparedUsers
+      ? 'All prerequisites verified.'
+      : 'Auto-provision missing test users for realistic load.'
+  }
+  if (store.step === 3) {
+    return store.running ? 'Load test running…' : store.ran ? 'Benchmark completed successfully.' : 'Click Start to execute load test.'
+  }
+  if (store.step === 4) {
+    return 'Go-live readiness certificate generated.'
+  }
+  return ''
 })
 
 onMounted(async () => {
   try {
     const conns = await api.listConnections()
-    if (conns && conns.length) {
+    if (conns && conns.length > 0) {
       const active = conns.find(c => c.connection_status === 'Connected') || conns[0]
       if (active) {
-        siteDomain.value = (active.site_url || '').replace(/^https?:\/\//, '')
-        activeEnv.value = active.environment_type || 'Local'
-        isConnected.value = active.connection_status === 'Connected'
+        store.connectionName = active.connection_name || store.connectionName
+        store.url = active.site_url || store.url
+        store.siteName = active.site_name || store.siteName
+        store.environment = active.environment_type === 'Production' ? 'Production' : (active.environment_type || 'Local')
+        store.isConnected = active.connection_status === 'Connected'
         if (active.detected_apps) {
           try {
-            appPills.value = typeof active.detected_apps === 'string' ? JSON.parse(active.detected_apps) : active.detected_apps
+            const raw = typeof active.detected_apps === 'string' ? JSON.parse(active.detected_apps) : active.detected_apps
+            const clean = raw.filter(a => a !== 'slowlab')
+            store.installedApps = clean.map(name => [name, ''])
           } catch (e) {}
         }
       }
-    } else {
-      const cfg = await api.getTargetConfig()
-      if (cfg && cfg.target_url) {
-        siteDomain.value = cfg.target_url.replace(/^https?:\/\//, '').split('/')[0]
-      }
     }
   } catch (e) {
-    // Keep default
+    // Keep local defaults
   }
 })
-
-function triggerNewLoadTest() {
-  router.push('/load-test')
-}
-
-function compareRuns() {
-  router.push('/runs')
-}
 </script>
 
 <template>
-  <div class="layout-container">
+  <div class="app-container">
     <!-- Sidebar -->
-    <aside class="app-sidebar">
-      <!-- Brand Section -->
-      <div class="brand-section">
-        <div class="brand-avatar">P</div>
+    <aside class="side">
+      <!-- Brand -->
+      <div class="brand">
+        <div class="logo">P</div>
         <div class="brand-text">
-          <h1>PerfProof</h1>
-          <p>Go-live readiness for Frappe</p>
+          <span class="brand-title">PerfProof</span>
+          <span class="brand-tag">Load Testing Cockpit</span>
         </div>
       </div>
 
-      <!-- Stage Site Card -->
-      <div class="stage-site-card">
-        <div class="stage-label">ACTIVE TARGET</div>
-        <div class="stage-domain">{{ siteDomain }}</div>
-        <div v-if="appPills.length" class="stage-pills">
-          <span v-for="app in appPills" :key="app" class="stage-pill">{{ app }}</span>
+      <!-- Target Site Compact Badge -->
+      <div class="target-box">
+        <div class="target-meta">
+          <span class="status-dot"></span>
+          <span class="target-host mono">{{ hostName }}</span>
         </div>
+        <span class="target-env">Local Bench</span>
       </div>
 
-      <!-- Navigation Menu -->
-      <ul class="nav-menu">
-        <li v-for="item in navItems" :key="item.path" class="nav-item">
-          <RouterLink
-            :to="item.path"
-            class="nav-link"
-            :class="{ active: route.path === item.path || route.path.startsWith(item.path) }"
+      <!-- Sleek Checklist Navigation -->
+      <div class="nav-section">
+        <div class="nav-header">
+          <span>Readiness Checklist</span>
+          <span class="nav-progress">{{ completedStepsCount }}/4 Done</span>
+        </div>
+
+        <nav class="steps-nav">
+          <button
+            v-for="s in stepStatuses"
+            :key="s.n"
+            :class="['step-item', `s-${s.state}`, { active: store.step === s.n }]"
+            @click="goToStep(s.n)"
           >
-            <div class="nav-link-content">
-              <component :is="item.icon" :size="16" />
-              <span>{{ item.name }}</span>
+            <span class="step-num">
+              <Check v-if="s.state === 'done'" :size="13" />
+              <span v-else>{{ s.n }}</span>
+            </span>
+            <div class="step-info">
+              <span class="step-title">{{ s.title }}</span>
             </div>
-            <span v-if="item.badge" class="nav-badge-red">{{ item.badge }}</span>
-          </RouterLink>
-        </li>
-      </ul>
+            <span :class="['step-chip', `c-${s.state}`]">{{ s.chip }}</span>
+          </button>
+        </nav>
+      </div>
 
-      <!-- Sidebar Disclaimer Footer -->
-      <div class="sidebar-disclaimer">
-        Every figure is labelled Measured, Calculated or Verified. Production sites are blocked from testing.
+      <!-- Sidebar Footer -->
+      <div class="side-footer">
+        <div class="safe-tag">
+          <Shield :size="13" />
+          <span>Non-production safe</span>
+        </div>
+        <button class="help-btn" @click="openHelp('step')">
+          <HelpCircle :size="14" />
+          <span>Documentation</span>
+        </button>
       </div>
     </aside>
 
-    <!-- Main Content Wrapper -->
-    <div class="main-wrapper">
-      <!-- Persistent Top Navbar -->
-      <header class="top-navbar">
-        <div class="navbar-title">
-          <h2>{{ currentTitle }}</h2>
-          <div class="navbar-subtitle">
-            {{ currentSubtitle }}
-          </div>
+    <!-- Main Content Area -->
+    <div class="main">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-main">
+          <div class="crumb">Step {{ currentStep.n }} of 4</div>
+          <h1 class="topbar-title">{{ currentStep.title }}</h1>
+          <p class="lede">{{ currentStep.lede }}</p>
         </div>
-        <div class="navbar-actions">
-          <span v-if="isConnected" class="btn-health">
-            <span class="health-dot"></span>
-            Connected · {{ activeEnv }}
-          </span>
-          <span v-else class="btn-health-offline">
-            <span class="health-dot-offline"></span>
-            Not Connected
-          </span>
-          <button class="btn-blue" @click="triggerNewLoadTest">Launch Load Test</button>
+        <div class="topbar-right">
+          <div class="site-pill">
+            <span class="status-dot"></span>
+            <span class="mono">{{ hostName }}</span>
+            <span class="env-pill">Connected</span>
+          </div>
         </div>
       </header>
 
-      <!-- Dynamic Page Body -->
-      <main class="page-body">
+      <!-- Page Content -->
+      <main class="content">
         <RouterView />
       </main>
+
+      <!-- Footer Navigation Bar -->
+      <footer class="foot-nav">
+        <button
+          v-if="store.step > 1"
+          class="btn btn-ghost"
+          @click="goToStep(store.step - 1)"
+        >
+          <ArrowLeft :size="14" />
+          Back: {{ prevStep?.title }}
+        </button>
+        <div v-else></div>
+
+        <span class="fn-hint">{{ footerHint }}</span>
+
+        <!-- Step 1 Primary -->
+        <button
+          v-if="store.step === 1"
+          class="btn btn-primary"
+          :disabled="!store.isConnected"
+          @click="handleFooterNext"
+        >
+          Proceed to Prerequisites
+          <ArrowRight :size="14" />
+        </button>
+
+        <!-- Step 2 Primary -->
+        <button
+          v-else-if="store.step === 2"
+          class="btn btn-primary"
+          @click="handleFooterNext"
+        >
+          Proceed to Load Test
+          <ArrowRight :size="14" />
+        </button>
+
+        <!-- Step 3 Primary -->
+        <button
+          v-else-if="store.step === 3"
+          class="btn btn-primary"
+          :disabled="store.running || !store.ran"
+          @click="handleFooterNext"
+        >
+          <template v-if="store.running">Test running…</template>
+          <template v-else-if="store.ran">
+            View Readiness Report
+            <ArrowRight :size="14" />
+          </template>
+          <template v-else>Run Load Test</template>
+        </button>
+
+        <!-- Step 4 Primary -->
+        <a
+          v-else-if="store.step === 4"
+          class="btn btn-primary"
+          :href="store.report.pdfUrl"
+          target="_blank"
+          rel="noopener"
+        >
+          <Download :size="14" />
+          Download PDF Certificate
+        </a>
+      </footer>
     </div>
+
+    <!-- Modals, Drawers & Toasts -->
+    <HelpDrawer />
+    <HowModal />
+    <ToastContainer />
   </div>
 </template>

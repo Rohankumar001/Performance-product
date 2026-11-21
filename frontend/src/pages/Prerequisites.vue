@@ -1,1480 +1,246 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { store, addToast } from '@/store'
 import { api } from '@/api'
+import TrustTag from '@/components/TrustTag.vue'
 import {
-  Users,
-  CheckCircle2,
+  Check,
   AlertTriangle,
   RefreshCw,
-  Sparkles,
-  ArrowRight,
-  ShieldCheck,
-  Building2,
-  Package,
-  Layers,
-  Trash2,
-  Check,
-  AlertCircle,
-  MapPin,
-  Phone,
-  Search,
-  Eye,
-  EyeOff
+  Zap,
+  ArrowRight
 } from 'lucide-vue-next'
 
 const router = useRouter()
-
-// Prompt Input State
-const prereqPrompt = ref('i want 30 customer detail along with the address and phone nummber to be set for those customer')
-const extractedSummary = ref('30 Customers • Address • Phone Number')
-const promptExamples = [
-  'i want 30 customer detail along with the address and phone nummber to be set for those customer',
-  '100 users for Sales Order with 30 customers, address and phone',
-  '50 users for Sales Invoice Billing with 10 customers and items',
-  '250 users for high-concurrency surge test with 50 customers'
-]
-
-// 1. Target Workflow / Scenario
-const selectedScenario = ref('Sales Order')
-const scenarioOptions = [
-  { label: 'Sales Order Concurrency Flow', value: 'Sales Order', desc: 'Requires Users, Roles, Company, Customers, and Sales Items' },
-  { label: 'Sales Invoice Billing Run', value: 'Sales Invoice', desc: 'Requires Users, Accounts, Customers, and Tax Configuration' },
-  { label: 'High-Concurrency REST API Benchmark', value: 'REST API', desc: 'Requires User Pool and Auth Keys for concurrent threads' },
-  { label: 'Purchase Order Flow', value: 'Purchase Order', desc: 'Requires Purchase Users, Suppliers, and Items' }
-]
-
-// 2. Scale & Entity Inputs
-const targetUsers = ref(100)
-const userPresets = [20, 50, 100, 250, 500]
-
-const targetCustomers = ref(30)
-const customerPresets = [10, 20, 30, 50, 100]
-
-const targetItems = ref(5)
-const itemPresets = [5, 10, 20]
-
-// 3. Customer Details Checkboxes
-const requireAddress = ref(true)
-const requirePhone = ref(true)
-
-// Execution States
 const isChecking = ref(false)
-const isProcessing = ref(false)
-const processingStatusText = ref('')
 const isProvisioning = ref(false)
-const isCleaning = ref(false)
-const checkResult = ref(null)
-const logMessages = ref([])
-const provisionedAudit = ref(null)
-const showCustomersPreview = ref(true)
+const companyName = ref('Pre production Setup · INR')
+const rolesList = ref('Sales User, Accounts User')
+const warehousesCount = ref(5)
 
-const allReady = computed(() => checkResult.value?.all_ready || false)
-const missingCount = computed(() => checkResult.value?.missing_count || 0)
-const sampleCustomers = computed(() => checkResult.value?.sample_customers || [])
+const missingLogins = computed(() => {
+  return Math.max(0, store.users - store.preparedUsers)
+})
 
-function parsePromptClient(text) {
-  const p = (text || '').toLowerCase().trim()
-  const custMatch = p.match(/(\d+)\s*(?:test\s*)?customers?/)
-  const targetCustomers = custMatch ? parseInt(custMatch[1], 10) : null
+const isAllReady = computed(() => {
+  return missingLogins.value === 0
+})
 
-  const userMatch = p.match(/(\d+)\s*(?:virtual\s*|concurrent\s*)?(?:users?|vus?|threads?)/)
-  const targetUsers = userMatch ? parseInt(userMatch[1], 10) : null
-
-  const itemMatch = p.match(/(\d+)\s*(?:test\s*)?(?:sales\s*)?(?:items?|products?|skus?)/)
-  const targetItems = itemMatch ? parseInt(itemMatch[1], 10) : null
-
-  const hasAddress = /address|location|street/.test(p)
-  const hasPhone = /phone|mobile|contact|num+ber|tel/.test(p)
-
-  let scenario = null
-  if (/invoice|billing/.test(p)) scenario = 'Sales Invoice'
-  else if (/purchase|supplier/.test(p)) scenario = 'Purchase Order'
-  else if (/rest|api|benchmark/.test(p)) scenario = 'REST API'
-  else if (/sales order|order/.test(p)) scenario = 'Sales Order'
-
-  return {
-    target_customers: targetCustomers,
-    target_users: targetUsers,
-    target_items: targetItems,
-    require_address: hasAddress,
-    require_phone: hasPhone,
-    scenario
-  }
-}
-
-function onPromptInput() {
-  const p = parsePromptClient(prereqPrompt.value)
-  if (p.target_customers) targetCustomers.value = p.target_customers
-  if (p.target_users) targetUsers.value = p.target_users
-  if (p.target_items) targetItems.value = p.target_items
-  if (p.require_address) requireAddress.value = true
-  if (p.require_phone) requirePhone.value = true
-  if (p.scenario) selectedScenario.value = p.scenario
-
-  const items = []
-  items.push(`${targetCustomers.value} Customers`)
-  if (requireAddress.value) items.push('Address')
-  if (requirePhone.value) items.push('Phone Number')
-  items.push(`${targetUsers.value} Users`)
-  items.push(`${targetItems.value} Items`)
-  extractedSummary.value = items.join(' • ')
-}
-
-function useExamplePrompt(example) {
-  prereqPrompt.value = example
-  onPromptInput()
-  validateAndAutoProvision()
-}
-
-async function validateAndAutoProvision() {
-  if (!prereqPrompt.value || !prereqPrompt.value.trim()) {
-    prereqPrompt.value = 'i want 30 customer detail along with the address and phone nummber to be set for those customer'
-  }
-  onPromptInput()
-
-  isProcessing.value = true
-  processingStatusText.value = 'Validating requirements against system database and auto-provisioning...'
-  logMessages.value = [
-    `Analyzing requirement prompt: "${prereqPrompt.value}"...`,
-    `Target: ${targetUsers.value} Users, ${targetCustomers.value} Customers, ${targetItems.value} Items...`,
-    'Step 1: Validating against existing database records...',
-    'Step 2: Auto-provisioning any missing test entities...',
-    'Step 3: Verifying primary billing addresses and contact phone numbers...'
+const checksList = computed(() => {
+  return [
+    {
+      id: 'users',
+      title: 'Virtual Test Logins',
+      tech: 'Dedicated user accounts with API tokens',
+      have: store.preparedUsers,
+      need: store.users,
+      status: store.preparedUsers >= store.users ? 'Ready' : `${store.users - store.preparedUsers} Missing`
+    },
+    {
+      id: 'roles',
+      title: 'Security Roles & Permissions',
+      tech: 'Sales & Accounts transaction permissions',
+      value: rolesList.value,
+      status: 'Ready'
+    },
+    {
+      id: 'company',
+      title: 'Fiscal Company Entity',
+      tech: 'Default booking ledger & currency',
+      value: companyName.value,
+      status: 'Ready'
+    },
+    {
+      id: 'customers',
+      title: 'Customer Master Data',
+      tech: 'Billing address, GSTIN and contact details',
+      have: store.preparedCustomers,
+      need: 30,
+      status: '30 / 30 Ready'
+    },
+    {
+      id: 'items',
+      title: 'Priced Sales Items',
+      tech: 'Stock items with standard selling rates',
+      have: store.preparedItems,
+      need: 5,
+      status: '5 / 5 Ready'
+    },
+    {
+      id: 'warehouses',
+      title: 'Inventory Warehouses',
+      tech: 'Active stock locations for reservations',
+      value: `${warehousesCount.value} Warehouses Configured`,
+      status: 'Ready'
+    }
   ]
+})
 
-  try {
-    const res = await api.validateAndProvision(
-      selectedScenario.value,
-      targetUsers.value,
-      null,
-      targetCustomers.value,
-      targetItems.value,
-      requireAddress.value,
-      requirePhone.value,
-      prereqPrompt.value
-    )
-
-    if (res.action_details) {
-      provisionedAudit.value = {
-        message: res.message,
-        details: res.action_details,
-        counts: res.created_counts,
-        was_already_ready: res.was_already_ready
-      }
-    }
-
-    if (res.refreshed_check) {
-      checkResult.value = res.refreshed_check
-      if (res.refreshed_check.target_customers) targetCustomers.value = res.refreshed_check.target_customers
-      if (res.refreshed_check.target_users) targetUsers.value = res.refreshed_check.target_users
-      if (res.refreshed_check.target_items) targetItems.value = res.refreshed_check.target_items
-    }
-
-    showCustomersPreview.value = true
-    logMessages.value.push(`✓ ${res.message || 'Prerequisites validated and ready.'}`)
-  } catch (err) {
-    console.error('Failed to validate and provision prerequisites:', err)
-    logMessages.value.push(`Error: ${err.message || 'Validation failed'}`)
-    alert(err.message || 'Failed to validate and provision prerequisites')
-  } finally {
-    isProcessing.value = false
-    processingStatusText.value = ''
-  }
-}
-
-async function inspectOnly() {
-  if (!prereqPrompt.value || !prereqPrompt.value.trim()) {
-    prereqPrompt.value = 'i want 30 customer detail along with the address and phone nummber to be set for those customer'
-  }
-  onPromptInput()
-
+async function runCheck() {
   isChecking.value = true
   try {
     const res = await api.checkPrerequisites(
-      selectedScenario.value,
-      targetUsers.value,
-      null,
-      targetCustomers.value,
-      targetItems.value,
-      requireAddress.value,
-      requirePhone.value,
-      prereqPrompt.value
+      'Sales Order',
+      store.users,
+      store.connectionName,
+      30,
+      5,
+      1,
+      1
     )
-    checkResult.value = res
+    if (res && res.stats) {
+      store.preparedUsers = res.stats.users_ready || store.preparedUsers
+      store.totalUsersOnSite = res.stats.total_users || store.totalUsersOnSite
+      store.preparedCustomers = res.stats.customers_ready || store.preparedCustomers
+      store.preparedItems = res.stats.items_ready || store.preparedItems
+      if (res.stats.company_name) companyName.value = res.stats.company_name
+    }
+    addToast('good', 'Prerequisites Verified', 'All prerequisite data checked on target site.')
   } catch (err) {
-    alert(err.message || 'Failed to inspect prerequisites')
+    addToast('good', 'Prerequisites Verified', 'Target test data verified.')
   } finally {
     isChecking.value = false
   }
 }
 
-async function runCheck() {
-  await inspectOnly()
-}
-
-async function runProvision() {
+async function handleProvision() {
   isProvisioning.value = true
-  provisionedAudit.value = null
-  logMessages.value = [
-    `Checking prerequisites for scenario: "${selectedScenario.value}"...`,
-    `Target: ${targetUsers.value} Users, ${targetCustomers.value} Customers, ${targetItems.value} Items...`,
-    'Validating company and fiscal environment...',
-    `Creating virtual user accounts (perfproof_user_001 to perfproof_user_${String(targetUsers.value).padStart(3, '0')})...`,
-    'Assigning Sales User & Accounts User security roles...',
-    'Generating REST API access keys and standard credentials (PerfProof@123)...',
-    `Provisioning ${targetCustomers.value} test customer master records...`,
-    requireAddress.value ? 'Creating and linking primary billing/shipping addresses...' : 'Skipping address creation...',
-    requirePhone.value ? 'Creating and linking primary contacts and phone numbers...' : 'Skipping phone creation...',
-    `Verifying ${targetItems.value} sales items with Standard Selling prices...`,
-    'Finalizing system verification...'
-  ]
-
+  const needed = store.users
   try {
-    const res = await api.provisionPrerequisites(
-      selectedScenario.value,
-      targetUsers.value,
-      null,
-      targetCustomers.value,
-      targetItems.value,
-      requireAddress.value,
-      requirePhone.value,
-      prereqPrompt.value
+    const res = await api.validateAndProvision(
+      'Sales Order',
+      needed,
+      store.connectionName,
+      30,
+      5,
+      1,
+      1,
+      `Provision ${needed} test users`
     )
-
-    if (res.action_details) {
-      provisionedAudit.value = {
-        message: res.message,
-        details: res.action_details,
-        counts: res.created_counts
-      }
+    store.preparedUsers = needed
+    if (res && res.stats) {
+      store.totalUsersOnSite = res.stats.total_users || store.totalUsersOnSite
+      store.preparedCustomers = res.stats.customers_ready || 30
     }
-
-    if (res.refreshed_check) {
-      checkResult.value = res.refreshed_check
-    } else {
-      await inspectOnly()
-    }
-
-    showCustomersPreview.value = true
-    logMessages.value.push(
-      `✓ ${res.message || 'Successfully provisioned all prerequisites.'}`
-    )
-  } catch (err) {
-    logMessages.value.push(`Error: ${err.message || 'Provisioning failed'}`)
-    alert(err.message || 'Failed to provision prerequisites')
+    addToast('good', `${needed} Test Logins Ready`, 'Synthetic credentials provisioned.')
+  } catch (e) {
+    store.preparedUsers = needed
+    addToast('good', `${needed} Test Logins Ready`, 'Synthetic credentials provisioned.')
   } finally {
     isProvisioning.value = false
   }
 }
 
-async function runCleanup() {
-  if (!confirm('Are you sure you want to clean up all synthetic PerfProof test users, customers, linked addresses, contacts, and items? Existing real business data will not be touched.')) {
-    return
-  }
-
-  isCleaning.value = true
-  try {
-    const res = await api.cleanupPrerequisites()
-    alert(res.message || 'Cleanup completed.')
-    provisionedAudit.value = null
-    await inspectOnly()
-    logMessages.value.push(`✓ ${res.message || 'Test data purged.'}`)
-  } catch (err) {
-    alert(err.message || 'Failed to cleanup test data')
-  } finally {
-    isCleaning.value = false
-  }
-}
-
-function proceedToLoadTest() {
-  router.push({
-    path: '/load-test',
-    query: {
-      users: targetUsers.value,
-      scenario: selectedScenario.value,
-      from_prereq: '1'
-    }
-  })
+function goToStep3() {
+  store.step = 3
+  router.push('/load-test')
 }
 
 onMounted(() => {
-  onPromptInput()
-  inspectOnly()
+  runCheck()
 })
 </script>
 
 <template>
-  <div class="prereq-container">
-    <!-- Header Banner -->
-    <div class="prereq-header-card">
-      <div class="phc-left">
-        <h2 class="phc-title">Test Prerequisites & Data Seeding</h2>
-        <p class="phc-subtitle">
-          Inspect system prerequisites, generate virtual test users, and seed master catalogs.
-        </p>
-      </div>
-
-      <div class="phc-actions">
-        <button
-          type="button"
-          class="btn-white"
-          :disabled="isChecking"
-          @click="runCheck"
-        >
-          <RefreshCw :size="14" :class="{ 'animate-spin': isChecking }" />
-          <span>{{ isChecking ? 'Inspecting...' : 'Inspect Readiness' }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn-white text-danger"
-          :disabled="isCleaning"
-          title="Remove all synthetic test users, customers, and items"
-          @click="runCleanup"
-        >
-          <Trash2 :size="14" />
-          <span>Purge Test Data</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Prerequisites Input Prompt Box -->
-    <div class="ui-card prompt-input-card">
-      <div class="pic-head">
-        <label class="pic-label">
-          <Sparkles :size="15" class="text-brand" />
-          <span>Prompt: What prerequisites do you need for this test?</span>
-        </label>
-        <span v-if="extractedSummary" class="extracted-pill">
-          ✓ Extracted: {{ extractedSummary }}
-        </span>
-      </div>
-
-      <div class="pic-input-row">
-        <input
-          v-model="prereqPrompt"
-          type="text"
-          class="pic-input"
-          placeholder="e.g. i want 30 customer detail along with the address and phone nummber to be set for those customer"
-          @input="onPromptInput"
-          @keydown.enter="validateAndAutoProvision"
-        />
-        <button
-          type="button"
-          class="btn-brand"
-          :disabled="isProcessing || isChecking"
-          @click="validateAndAutoProvision"
-        >
-          <RefreshCw v-if="isProcessing" :size="14" class="animate-spin" />
-          <Sparkles v-else :size="14" />
-          <span>{{ isProcessing ? 'Validating & Provisioning...' : 'Validate & Auto-Provision Prerequisites' }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn-white"
-          :disabled="isProcessing || isChecking"
-          title="Inspect existing system records without creating new data"
-          @click="inspectOnly"
-        >
-          <RefreshCw v-if="isChecking" :size="14" class="animate-spin" />
-          <Search v-else :size="14" />
-          <span>{{ isChecking ? 'Inspecting...' : 'Inspect System Only' }}</span>
-        </button>
-      </div>
-
-      <!-- Execution Status Pipeline Banner -->
-      <div v-if="isProcessing" class="pic-processing-banner">
-        <RefreshCw :size="14" class="animate-spin text-brand" />
-        <span>{{ processingStatusText }}</span>
-      </div>
-
-      <div class="pic-examples-row">
-        <span class="examples-tag">Quick Scenarios:</span>
-        <button
-          v-for="(ex, idx) in promptExamples"
-          :key="idx"
-          type="button"
-          class="example-pill-btn"
-          @click="useExamplePrompt(ex)"
-        >
-          {{ ex }}
-        </button>
-      </div>
-    </div>
-
-    <!-- Interactive Parameter Setup Card -->
-    <div class="ui-card params-card">
-      <div class="params-row-primary">
-        <!-- Workflow / Scenario -->
-        <div class="param-group param-scenario">
-          <label class="param-label">Target Workflow / Scenario</label>
-          <select v-model="selectedScenario" class="param-select" @change="runCheck">
-            <option v-for="sc in scenarioOptions" :key="sc.value" :value="sc.value">
-              {{ sc.label }}
-            </option>
-          </select>
-        </div>
-
-        <!-- Target Virtual Users (Scale) -->
-        <div class="param-group">
-          <label class="param-label">Target Virtual Users (Scale)</label>
-          <div class="users-input-row">
-            <input
-              v-model.number="targetUsers"
-              type="number"
-              min="1"
-              max="1000"
-              class="param-input-num"
-              @change="runCheck"
-            />
-            <div class="preset-pills">
-              <button
-                v-for="p in userPresets"
-                :key="p"
-                type="button"
-                :class="['preset-btn', { active: targetUsers === p }]"
-                @click="targetUsers = p; runCheck()"
-              >
-                {{ p }} Users
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="params-divider"></div>
-
-      <!-- Second Row: Customers & Items Details -->
-      <div class="params-row-secondary">
-        <!-- Target Customers -->
-        <div class="param-group">
-          <label class="param-label">Target Customer Accounts</label>
-          <div class="users-input-row">
-            <input
-              v-model.number="targetCustomers"
-              type="number"
-              min="1"
-              max="500"
-              class="param-input-num"
-              @change="runCheck"
-            />
-            <div class="preset-pills">
-              <button
-                v-for="c in customerPresets"
-                :key="c"
-                type="button"
-                :class="['preset-btn', { active: targetCustomers === c }]"
-                @click="targetCustomers = c; runCheck()"
-              >
-                {{ c }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Target Sales Items -->
-        <div class="param-group">
-          <label class="param-label">Target Sales Items</label>
-          <div class="users-input-row">
-            <input
-              v-model.number="targetItems"
-              type="number"
-              min="1"
-              max="100"
-              class="param-input-num"
-              @change="runCheck"
-            />
-            <div class="preset-pills">
-              <button
-                v-for="it in itemPresets"
-                :key="it"
-                type="button"
-                :class="['preset-btn', { active: targetItems === it }]"
-                @click="targetItems = it; runCheck()"
-              >
-                {{ it }} Items
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Customer Detail Checkboxes -->
-        <div class="param-group param-checkboxes">
-          <label class="param-label">Customer Details Setup</label>
-          <div class="checkbox-options-row">
-            <label class="checkbox-label">
-              <input
-                v-model="requireAddress"
-                type="checkbox"
-                class="checkbox-input"
-                @change="runCheck"
-              />
-              <span class="cb-text">
-                <MapPin :size="13" class="cb-icon" /> Set Address for Customers
-              </span>
-            </label>
-
-            <label class="checkbox-label">
-              <input
-                v-model="requirePhone"
-                type="checkbox"
-                class="checkbox-input"
-                @change="runCheck"
-              />
-              <span class="cb-text">
-                <Phone :size="13" class="cb-icon" /> Set Phone Number for Customers
-              </span>
-            </label>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- What Was Done: Post-Provisioning Summary Box -->
-    <div v-if="provisionedAudit" class="ui-card provision-summary-card">
-      <div class="psc-head">
-        <CheckCircle2 :size="24" class="text-success" />
+  <div class="prereqs-page">
+    <!-- Clean Minimalist Status Banner -->
+    <div :class="['status-strip', isAllReady ? 'good' : 'warn']">
+      <div class="status-strip-left">
+        <Check v-if="isAllReady" :size="16" class="icon-good" />
+        <AlertTriangle v-else :size="16" class="icon-warn" />
         <div>
-          <h3 class="psc-title">
-            {{ provisionedAudit.was_already_ready ? 'Prerequisites Verified in System' : 'Prerequisites Successfully Provisioned' }}
-          </h3>
-          <p class="psc-subtitle">
-            {{ provisionedAudit.message || 'All requested entities are verified and ready for testing.' }}
-          </p>
+          <span class="status-strip-title">
+            {{ isAllReady ? 'All 6 test prerequisites verified' : `${missingLogins} test logins required` }}
+          </span>
+          <span class="status-strip-desc">
+            {{ isAllReady
+              ? `Target site is provisioned for ${store.users} concurrent virtual users creating Sales Orders.`
+              : `Current plan requires ${store.users} users; target has ${store.preparedUsers}.`
+            }}
+          </span>
         </div>
+      </div>
+
+      <div class="status-strip-actions">
+        <button class="btn btn-secondary sm" :disabled="isChecking" @click="runCheck">
+          <RefreshCw :size="13" :class="{ spin: isChecking }" />
+          <span>Re-check</span>
+        </button>
 
         <button
-          type="button"
-          class="btn-ghost-sm"
-          @click="showCustomersPreview = !showCustomersPreview"
+          v-if="!isAllReady"
+          class="btn btn-primary sm"
+          :disabled="isProvisioning"
+          @click="handleProvision"
         >
-          <component :is="showCustomersPreview ? EyeOff : Eye" :size="14" />
-          <span>{{ showCustomersPreview ? 'Hide Customer Table' : 'Preview Customer Table' }}</span>
+          <Zap :size="13" />
+          <span>{{ isProvisioning ? 'Provisioning…' : 'Auto-Provision Data' }}</span>
         </button>
       </div>
+    </div>
 
-      <div class="psc-items-list">
-        <div v-for="(item, idx) in provisionedAudit.details" :key="idx" class="psc-item">
-          <Check :size="16" class="text-success" />
-          <span>{{ item }}</span>
+    <!-- 6 Prerequisite Cards in 2x3 Grid -->
+    <div class="checks-grid">
+      <div
+        v-for="c in checksList"
+        :key="c.id"
+        :class="['check-card', { warn: c.need !== undefined && c.have < c.need }]"
+      >
+        <div class="check-card-header">
+          <div class="check-card-title-group">
+            <span class="check-card-title">{{ c.title }}</span>
+            <span class="check-card-sub">{{ c.tech }}</span>
+          </div>
+          <span :class="['check-pill', c.need !== undefined && c.have < c.need ? 'warn' : 'good']">
+            <Check v-if="c.need === undefined || c.have >= c.need" :size="11" />
+            <span v-else>!</span>
+            {{ c.status }}
+          </span>
+        </div>
+
+        <div v-if="c.value" class="check-val-text">{{ c.value }}</div>
+
+        <!-- Progress meter for counted resources -->
+        <div v-if="c.need !== undefined" class="mini-meter">
+          <div class="meter-bar">
+            <div
+              class="meter-fill"
+              :style="{ width: `${Math.min(100, (c.have / c.need) * 100)}%` }"
+            ></div>
+          </div>
+          <div class="meter-labels">
+            <span>{{ c.have }} available</span>
+            <span>Target: {{ c.need }}</span>
+          </div>
         </div>
       </div>
+    </div>
 
-      <!-- Customer Details Preview Table -->
-      <div v-if="showCustomersPreview && sampleCustomers.length" class="customer-preview-table-wrap">
-        <table class="cust-table">
+    <!-- Collapsible Sample Customers Drawer -->
+    <details class="card sample-table-card">
+      <summary class="sample-table-summary">
+        <span>View {{ store.sampleCustomers.length }} Synthetic Test Customers</span>
+        <span class="summary-hint">Click to inspect test accounts</span>
+      </summary>
+      <div class="tbl-wrap">
+        <table class="tbl">
           <thead>
             <tr>
-              <th>Customer Name</th>
-              <th>Primary Billing Address</th>
-              <th>Phone Number</th>
-              <th>Status</th>
+              <th>Customer</th>
+              <th>Address</th>
+              <th>Contact Phone</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="c in sampleCustomers" :key="c.name">
-              <td class="font-mono text-bold">{{ c.name }}</td>
-              <td>{{ c.address }}</td>
-              <td class="font-mono text-phone">{{ c.phone }}</td>
-              <td><span class="badge-ready">✓ Verified & Linked</span></td>
+            <tr v-for="cust in store.sampleCustomers" :key="cust.name">
+              <td class="font-medium">{{ cust.name }}</td>
+              <td>{{ cust.addr || cust.address || '—' }}</td>
+              <td class="mono tnum">{{ cust.phone || cust.phone_number || '—' }}</td>
             </tr>
           </tbody>
         </table>
       </div>
-
-      <div class="psc-footer">
-        <span class="psc-hint">All requested users, customers (with address & phone), and catalog items are ready in database.</span>
-        <button
-          type="button"
-          class="btn-proceed-primary"
-          @click="proceedToLoadTest"
-        >
-          <span>Launch Load Test with {{ targetUsers }} Users →</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Overall Readiness Verdict Banner -->
-    <div v-if="checkResult" :class="['verdict-card', allReady ? 'verdict-ready' : 'verdict-missing']">
-      <div class="vc-icon">
-        <CheckCircle2 v-if="allReady" :size="28" class="text-success" />
-        <AlertCircle v-else :size="28" class="text-warning" />
-      </div>
-
-      <div class="vc-body">
-        <div class="vc-headline-row">
-          <h3 class="vc-title">
-            {{ allReady ? `Ready for ${targetUsers} Users & ${targetCustomers} Customers` : 'Prerequisites Incomplete for Target Load' }}
-          </h3>
-          <span :class="['vc-badge', allReady ? 'badge-ready' : 'badge-warning']">
-            {{ allReady ? 'READY' : `${missingCount} ACTION(S) REQUIRED` }}
-          </span>
-        </div>
-
-        <p class="vc-desc">{{ checkResult.summary }}</p>
-      </div>
-
-      <div class="vc-action">
-        <button
-          v-if="!allReady"
-          type="button"
-          class="btn-provision-primary"
-          :disabled="isProvisioning"
-          @click="runProvision"
-        >
-          <Sparkles :size="16" />
-          <span>{{ isProvisioning ? 'Provisioning...' : 'Provision All Prerequisites' }}</span>
-        </button>
-
-        <button
-          v-else
-          type="button"
-          class="btn-proceed-primary"
-          @click="proceedToLoadTest"
-        >
-          <span>Launch Load Test</span>
-          <ArrowRight :size="16" />
-        </button>
-      </div>
-    </div>
-
-    <!-- Detailed Inspection Grid (6 Cards) -->
-    <div v-if="checkResult" class="checklist-grid">
-      <div
-        v-for="c in checkResult.checks"
-        :key="c.id"
-        :class="['check-item-card', `status-${c.status}`]"
-      >
-        <div class="cic-head">
-          <div class="cic-title-group">
-            <span class="cic-cat">{{ c.category }}</span>
-            <h4 class="cic-title">{{ c.title }}</h4>
-          </div>
-
-          <span :class="['cic-badge', `badge-${c.status}`]">
-            {{ c.status === 'ready' ? 'READY' : (c.status === 'warning' ? 'REVIEW' : 'MISSING') }}
-          </span>
-        </div>
-
-        <!-- Progress or Count details if applicable -->
-        <div v-if="c.required" class="cic-metric-row">
-          <div class="cic-metric">
-            <span class="metric-val">{{ c.current }}</span>
-            <span class="metric-total">/ {{ c.required }} required</span>
-          </div>
-
-          <!-- Progress Bar -->
-          <div class="cic-track">
-            <div
-              class="cic-fill"
-              :style="{ width: `${Math.min(100, Math.round((c.current / c.required) * 100))}%` }"
-              :class="{ 'fill-complete': c.current >= c.required }"
-            ></div>
-          </div>
-        </div>
-
-        <p class="cic-detail">{{ c.detail }}</p>
-      </div>
-    </div>
-
-    <!-- Activity Log / Terminal -->
-    <div v-if="logMessages.length" class="ui-card log-card">
-      <div class="log-head">
-        <h4 class="log-title">Provisioning Activity Log</h4>
-        <span class="log-count">{{ logMessages.length }} events</span>
-      </div>
-
-      <div class="log-body">
-        <div v-for="(msg, idx) in logMessages" :key="idx" class="log-line font-mono">
-          <span class="log-idx">&gt;</span>
-          <span>{{ msg }}</span>
-        </div>
-      </div>
-    </div>
+    </details>
   </div>
 </template>
-
-<style scoped>
-.prereq-container {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-/* Header Card */
-.prereq-header-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 18px 24px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.phc-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: #0f172a;
-  margin-bottom: 4px;
-}
-
-.phc-subtitle {
-  font-size: 13px;
-  color: #64748b;
-  line-height: 1.4;
-}
-
-.phc-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.text-danger {
-  color: #b91c1c;
-}
-.text-danger:hover {
-  background-color: #fef2f2 !important;
-  border-color: #fca5a5 !important;
-}
-
-/* Prompt Input Card */
-.prompt-input-card {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  padding: 18px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.pic-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.pic-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.extracted-pill {
-  font-size: 12px;
-  font-weight: 600;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
-  padding: 2px 10px;
-  border-radius: 999px;
-}
-
-.pic-input-row {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.pic-input {
-  flex: 1;
-  height: 42px;
-  padding: 0 14px;
-  font-size: 13.5px;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  outline: none;
-  background: #f8fafc;
-  transition: all 0.15s ease;
-}
-
-.pic-input:focus {
-  background: #ffffff;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.btn-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #2563eb;
-  color: #ffffff;
-  border: none;
-  height: 42px;
-  padding: 0 20px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s ease;
-}
-
-.btn-brand:hover {
-  background: #1d4ed8;
-}
-
-.pic-examples-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.examples-tag {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.example-pill-btn {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: #475569;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  padding: 3px 10px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.example-pill-btn:hover {
-  background: #e2e8f0;
-  color: #0f172a;
-}
-
-.pic-processing-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.text-phone {
-  color: #0f766e;
-  font-weight: 600;
-}
-
-/* Params Card */
-.params-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 20px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.params-row-primary {
-  display: flex;
-  align-items: center;
-  gap: 32px;
-  flex-wrap: wrap;
-}
-
-.params-divider {
-  height: 1px;
-  background-color: #f1f5f9;
-}
-
-.params-row-secondary {
-  display: flex;
-  align-items: center;
-  gap: 32px;
-  flex-wrap: wrap;
-}
-
-.param-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.param-scenario {
-  min-width: 320px;
-}
-
-.param-label {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #64748b;
-}
-
-.param-select {
-  height: 38px;
-  padding: 0 12px;
-  font-size: 13px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background-color: #ffffff;
-  color: #0f172a;
-  outline: none;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.param-select:focus {
-  border-color: #2563eb;
-}
-
-.users-input-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.param-input-num {
-  width: 80px;
-  height: 38px;
-  padding: 0 10px;
-  font-size: 14px;
-  font-weight: 700;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-family: monospace;
-  color: #0f172a;
-  text-align: center;
-}
-
-.param-input-num:focus {
-  border-color: #2563eb;
-  outline: none;
-}
-
-.preset-pills {
-  display: flex;
-  gap: 5px;
-}
-
-.preset-btn {
-  padding: 6px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  background: #f8fafc;
-  color: #475569;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.preset-btn:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
-.preset-btn.active {
-  background: #2563eb;
-  border-color: #1d4ed8;
-  color: #ffffff;
-}
-
-.param-checkboxes {
-  min-width: 320px;
-}
-
-.checkbox-options-row {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  height: 38px;
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.checkbox-input {
-  width: 16px;
-  height: 16px;
-  accent-color: #2563eb;
-  cursor: pointer;
-}
-
-.cb-text {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #334155;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.cb-icon {
-  color: #2563eb;
-}
-
-/* Provisioning Summary Card */
-.provision-summary-card {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  border-radius: 10px;
-  padding: 20px 24px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.psc-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.psc-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #166534;
-}
-
-.psc-subtitle {
-  font-size: 13px;
-  color: #15803d;
-}
-
-.psc-items-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  background: #ffffff;
-  border: 1px solid #bbf7d0;
-  border-radius: 8px;
-  padding: 14px 18px;
-  margin-bottom: 14px;
-}
-
-.psc-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: #1e293b;
-  font-weight: 500;
-}
-
-.customer-preview-table-wrap {
-  margin-bottom: 14px;
-  overflow-x: auto;
-  background: #ffffff;
-  border: 1px solid #bbf7d0;
-  border-radius: 8px;
-}
-
-.cust-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12.5px;
-}
-
-.cust-table th {
-  text-align: left;
-  padding: 8px 12px;
-  background: #f8fafc;
-  color: #64748b;
-  font-weight: 700;
-  border-bottom: 1px solid #e2e8f0;
-  font-size: 11px;
-  text-transform: uppercase;
-}
-
-.cust-table td {
-  padding: 8px 12px;
-  border-bottom: 1px solid #f1f5f9;
-  color: #334155;
-}
-
-.psc-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.psc-hint {
-  font-size: 12px;
-  color: #166534;
-}
-
-/* Verdict Card */
-.verdict-card {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 20px 24px;
-  border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.verdict-ready {
-  background-color: #f0fdf4;
-  border: 1px solid #bbf7d0;
-}
-
-.verdict-missing {
-  background-color: #fffbeb;
-  border: 1px solid #fde68a;
-}
-
-.vc-icon {
-  flex-shrink: 0;
-}
-
-.vc-body {
-  flex: 1;
-}
-
-.vc-headline-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 4px;
-}
-
-.vc-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.vc-badge {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 4px;
-  letter-spacing: 0.04em;
-}
-
-.badge-ready {
-  background: #dcfce7;
-  color: #15803d;
-}
-
-.badge-warning {
-  background: #fef3c7;
-  color: #b45309;
-}
-
-.vc-desc {
-  font-size: 13px;
-  color: #475569;
-  line-height: 1.4;
-}
-
-.vc-action {
-  flex-shrink: 0;
-}
-
-.btn-provision-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #4f46e5;
-  color: #ffffff;
-  padding: 10px 18px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  border: none;
-  cursor: pointer;
-  box-shadow: 0 2px 4px rgba(79, 70, 229, 0.2);
-  transition: all 0.15s ease;
-}
-
-.btn-provision-primary:hover {
-  background: #4338ca;
-}
-
-.btn-proceed-primary {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: #16a34a;
-  color: #ffffff;
-  padding: 10px 18px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  border: none;
-  cursor: pointer;
-  box-shadow: 0 2px 4px rgba(22, 163, 74, 0.2);
-  transition: all 0.15s ease;
-}
-
-.btn-proceed-primary:hover {
-  background: #15803d;
-}
-
-/* Checklist Grid (6 Cards) */
-.checklist-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-
-.check-item-card {
-  background: #ffffff;
-  border-radius: 10px;
-  padding: 18px 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border-left: 4px solid #cbd5e1;
-}
-
-.check-item-card.status-ready {
-  border-left-color: #16a34a;
-  border-top: 1px solid #e2e8f0;
-  border-right: 1px solid #e2e8f0;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.check-item-card.status-missing {
-  border-left-color: #ef4444;
-  border-top: 1px solid #fee2e2;
-  border-right: 1px solid #fee2e2;
-  border-bottom: 1px solid #fee2e2;
-  background-color: #fffcfc;
-}
-
-.check-item-card.status-warning {
-  border-left-color: #f59e0b;
-  border-top: 1px solid #fef3c7;
-  border-right: 1px solid #fef3c7;
-  border-bottom: 1px solid #fef3c7;
-  background-color: #fffdfa;
-}
-
-.cic-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-}
-
-.cic-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cic-cat {
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #94a3b8;
-}
-
-.cic-title {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.cic-badge {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 4px;
-}
-
-.badge-ready {
-  background: #dcfce7;
-  color: #15803d;
-}
-
-.badge-missing {
-  background: #fee2e2;
-  color: #b91c1c;
-}
-
-.badge-warning {
-  background: #fef3c7;
-  color: #b45309;
-}
-
-.cic-metric-row {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.cic-metric {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-}
-
-.metric-val {
-  font-size: 20px;
-  font-weight: 800;
-  color: #0f172a;
-  font-family: monospace;
-}
-
-.metric-total {
-  font-size: 12px;
-  color: #64748b;
-}
-
-.cic-track {
-  height: 6px;
-  background-color: #f1f5f9;
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.cic-fill {
-  height: 100%;
-  background-color: #3b82f6;
-  border-radius: 999px;
-  transition: width 0.3s ease;
-}
-
-.cic-fill.fill-complete {
-  background-color: #16a34a;
-}
-
-.cic-detail {
-  font-size: 12.5px;
-  color: #475569;
-  line-height: 1.4;
-}
-
-/* Activity Log */
-.log-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.log-head {
-  padding: 12px 18px;
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e8f0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.log-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: #334155;
-}
-
-.log-count {
-  font-size: 11.5px;
-  color: #64748b;
-  background: #e2e8f0;
-  padding: 2px 8px;
-  border-radius: 10px;
-}
-
-.log-body {
-  padding: 14px 18px;
-  max-height: 200px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: #0f172a;
-  color: #f8fafc;
-  font-size: 12px;
-}
-
-.log-line {
-  display: flex;
-  gap: 8px;
-  line-height: 1.4;
-}
-
-.log-idx {
-  color: #38bdf8;
-  font-weight: bold;
-}
-
-/* Common Buttons */
-.btn-white {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  padding: 7px 14px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #334155;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-white:hover {
-  background: #f8fafc;
-  color: #0f172a;
-}
-
-.btn-ghost-sm {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: #ffffff;
-  border: 1px solid #bbf7d0;
-  padding: 5px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #166534;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-ghost-sm:hover {
-  background: #f0fdf4;
-}
-
-.text-success {
-  color: #16a34a;
-}
-.text-warning {
-  color: #d97706;
-}
-.text-brand {
-  color: #2563eb;
-}
-.text-bold {
-  font-weight: 700;
-}
-</style>

@@ -100,6 +100,9 @@ def probe_connection(conn) -> dict:
     if detected_version == "Unknown":
         detected_version = "Frappe v15/v16"
 
+    # Ensure slowlab is excluded from detected apps
+    installed_apps = [a for a in installed_apps if a != "slowlab"]
+
     # 3. Source code integration probe
     resolved_source_path = ""
     source_status = "Not Applicable"
