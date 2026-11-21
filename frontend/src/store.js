@@ -109,6 +109,10 @@ export const NODES_DEF = [
 
 /* ================= CENTRAL STORE STATE ================= */
 export const store = reactive({
+  // Theme & Brand Variant System
+  themeMode: 'light', // 'light' | 'dark'
+  themeAccent: 'indigo', // 'indigo' | 'emerald' | 'violet' | 'amber'
+
   // Global Navigation & UI
   step: 1,
   welcomeVisible: true,
@@ -326,3 +330,44 @@ export function formatMs(ms) {
   if (ms >= 100) return (ms / 1000).toFixed(2) + ' s'
   return Math.round(ms) + ' ms'
 }
+
+/* ================= THEME SYSTEM ================= */
+export const ACCENTS = [
+  { id: 'indigo', name: 'Electric Indigo', hex: '#3b82f6' },
+  { id: 'emerald', name: 'Emerald Velocity', hex: '#10b981' },
+  { id: 'violet', name: 'Cyber Violet', hex: '#8b5cf6' },
+  { id: 'amber', name: 'Amber Core', hex: '#f59e0b' }
+]
+
+export function initTheme() {
+  const mode = localStorage.getItem('pp_theme_mode') || 'light'
+  const accent = localStorage.getItem('pp_theme_accent') || 'indigo'
+  store.themeMode = mode
+  store.themeAccent = accent
+  applyTheme(mode, accent)
+}
+
+export function toggleThemeMode() {
+  const next = store.themeMode === 'dark' ? 'light' : 'dark'
+  setThemeMode(next)
+}
+
+export function setThemeMode(mode) {
+  store.themeMode = mode
+  localStorage.setItem('pp_theme_mode', mode)
+  applyTheme(mode, store.themeAccent)
+}
+
+export function setThemeAccent(accent) {
+  store.themeAccent = accent
+  localStorage.setItem('pp_theme_accent', accent)
+  applyTheme(store.themeMode, accent)
+}
+
+function applyTheme(mode, accent) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', mode)
+    document.documentElement.setAttribute('data-accent', accent)
+  }
+}
+

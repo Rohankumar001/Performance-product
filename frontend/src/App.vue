@@ -6,7 +6,11 @@ import {
   hostName,
   stepStatuses,
   completedStepsCount,
-  addToast
+  addToast,
+  ACCENTS,
+  initTheme,
+  toggleThemeMode,
+  setThemeAccent
 } from '@/store'
 import { api } from '@/api'
 import HelpDrawer from '@/components/HelpDrawer.vue'
@@ -19,10 +23,10 @@ import {
   ArrowRight,
   ArrowLeft,
   Download,
-  Activity,
-  Layers,
-  FileCheck2,
-  Sliders
+  Sun,
+  Moon,
+  Sparkles,
+  ShieldCheck
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -112,6 +116,7 @@ const footerHint = computed(() => {
 })
 
 onMounted(async () => {
+  initTheme()
   try {
     const conns = await api.listConnections()
     if (conns && conns.length > 0) {
@@ -141,12 +146,23 @@ onMounted(async () => {
   <div class="app-container">
     <!-- Sidebar -->
     <aside class="side">
-      <!-- Brand -->
+      <!-- Product Brand Header -->
       <div class="brand">
-        <div class="logo">P</div>
+        <div class="brand-logo-wrap">
+          <!-- Sleek Geometric Precision SVG Logomark -->
+          <svg class="brand-svg" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="32" height="32" rx="8" class="brand-svg-bg" />
+            <path d="M16 6L24.6603 11V21L16 26L7.33975 21V11L16 6Z" stroke="white" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M16 10L21 13V19L16 22L11 19V13L16 10Z" fill="white" fill-opacity="0.25"/>
+            <circle cx="16" cy="16" r="3" fill="white"/>
+          </svg>
+        </div>
         <div class="brand-text">
-          <span class="brand-title">PerfProof</span>
-          <span class="brand-tag">Load Testing Cockpit</span>
+          <div class="brand-title-row">
+            <span class="brand-title">PerfProof</span>
+            <span class="brand-ai-badge">AI</span>
+          </div>
+          <span class="brand-tag">Go-Live Verification</span>
         </div>
       </div>
 
@@ -159,7 +175,7 @@ onMounted(async () => {
         <span class="target-env">Local Bench</span>
       </div>
 
-      <!-- Sleek Checklist Navigation -->
+      <!-- Checklist Navigation -->
       <div class="nav-section">
         <div class="nav-header">
           <span>Readiness Checklist</span>
@@ -174,7 +190,7 @@ onMounted(async () => {
             @click="goToStep(s.n)"
           >
             <span class="step-num">
-              <Check v-if="s.state === 'done'" :size="13" />
+              <Check v-if="s.state === 'done'" :size="12" />
               <span v-else>{{ s.n }}</span>
             </span>
             <div class="step-info">
@@ -185,11 +201,11 @@ onMounted(async () => {
         </nav>
       </div>
 
-      <!-- Sidebar Footer -->
+      <!-- Sidebar Footer: Product Info & Doc Link -->
       <div class="side-footer">
         <div class="safe-tag">
-          <Shield :size="13" />
-          <span>Non-production safe</span>
+          <ShieldCheck :size="13" />
+          <span>Enterprise v1.0</span>
         </div>
         <button class="help-btn" @click="openHelp('step')">
           <HelpCircle :size="14" />
@@ -200,14 +216,42 @@ onMounted(async () => {
 
     <!-- Main Content Area -->
     <div class="main">
-      <!-- Topbar -->
+      <!-- Topbar with Step info and Theme Variant Switcher -->
       <header class="topbar">
         <div class="topbar-main">
-          <div class="crumb">Step {{ currentStep.n }} of 4</div>
+          <div class="crumb">Step {{ currentStep.n }} of 4 · Workflow</div>
           <h1 class="topbar-title">{{ currentStep.title }}</h1>
           <p class="lede">{{ currentStep.lede }}</p>
         </div>
+
         <div class="topbar-right">
+          <!-- Theme & Accent Variant Controls -->
+          <div class="theme-variants-bar">
+            <!-- Accent Color Variant Dots -->
+            <div class="accent-dots" title="Theme Color Variant">
+              <button
+                v-for="acc in ACCENTS"
+                :key="acc.id"
+                :class="['accent-dot', `acc-${acc.id}`, { active: store.themeAccent === acc.id }]"
+                :title="acc.name"
+                @click="setThemeAccent(acc.id)"
+              ></button>
+            </div>
+
+            <div class="theme-divider"></div>
+
+            <!-- Light / Dark Mode Toggle -->
+            <button
+              class="theme-mode-btn"
+              :title="store.themeMode === 'dark' ? 'Switch to Studio Light' : 'Switch to Midnight Dark'"
+              @click="toggleThemeMode"
+            >
+              <Sun v-if="store.themeMode === 'dark'" :size="15" />
+              <Moon v-else :size="15" />
+            </button>
+          </div>
+
+          <!-- Target Connection Pill -->
           <div class="site-pill">
             <span class="status-dot"></span>
             <span class="mono">{{ hostName }}</span>
