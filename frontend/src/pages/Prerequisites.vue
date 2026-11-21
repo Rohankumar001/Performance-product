@@ -640,7 +640,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Detailed Inspection Grid (6 Cards) -->
+    <!-- Detailed Inspection Grid (6 Cards in Standard 3x2 Grid) -->
     <div v-if="checkResult" class="checklist-grid">
       <div
         v-for="c in checkResult.checks"
@@ -658,21 +658,34 @@ onMounted(() => {
           </span>
         </div>
 
-        <!-- Progress or Count details if applicable -->
-        <div v-if="c.required" class="cic-metric-row">
-          <div class="cic-metric">
-            <span class="metric-val">{{ c.current }}</span>
-            <span class="metric-total">/ {{ c.required }} required</span>
-          </div>
-
-          <!-- Progress Bar -->
-          <div class="cic-track">
-            <div
-              class="cic-fill"
-              :style="{ width: `${Math.min(100, Math.round((c.current / c.required) * 100))}%` }"
-              :class="{ 'fill-complete': c.current >= c.required }"
-            ></div>
-          </div>
+        <!-- Standard Metric & Indicator Zone (Equal Height across all 6 cards) -->
+        <div class="cic-metric-zone">
+          <template v-if="c.required">
+            <div class="cic-metric">
+              <span class="metric-val font-mono">{{ c.current }}</span>
+              <span class="metric-total">/ {{ c.required }} required</span>
+            </div>
+            <div class="cic-track">
+              <div
+                class="cic-fill"
+                :style="{ width: `${Math.min(100, Math.round((c.current / c.required) * 100))}%` }"
+                :class="{ 'fill-complete': c.current >= c.required }"
+              ></div>
+            </div>
+          </template>
+          <template v-else>
+            <div class="cic-metric">
+              <span class="metric-val font-mono">
+                {{ c.id === 'roles' ? '2' : (c.id === 'company' ? '1' : (c.id === 'warehouse' ? '5' : '1')) }}
+              </span>
+              <span class="metric-total">
+                {{ c.id === 'roles' ? '/ 2 standard roles' : (c.id === 'company' ? '/ 1 default company' : (c.id === 'warehouse' ? '/ 1 stock warehouse' : '/ 1 active entity')) }}
+              </span>
+            </div>
+            <div class="cic-track">
+              <div class="cic-fill fill-complete" style="width: 100%;"></div>
+            </div>
+          </template>
         </div>
 
         <p class="cic-detail">{{ c.detail }}</p>
@@ -1139,20 +1152,21 @@ onMounted(() => {
 .verdict-card {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 20px 24px;
-  border-radius: 10px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  gap: 16px;
+  padding: 14px 20px;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  margin-bottom: 20px;
 }
 
 .verdict-ready {
-  background-color: #f0fdf4;
-  border: 1px solid #bbf7d0;
+  background-color: var(--good-bg, #f0fdf4);
+  border: 1px solid var(--good-border, #bbf7d0);
 }
 
 .verdict-missing {
-  background-color: #fffbeb;
-  border: 1px solid #fde68a;
+  background-color: var(--warn-bg, #fffbeb);
+  border: 1px solid var(--warn-border, #fde68a);
 }
 
 .vc-icon {
@@ -1244,142 +1258,178 @@ onMounted(() => {
   background: #15803d;
 }
 
-/* Checklist Grid (6 Cards) */
+/* Checklist Grid (6 Cards in Standardized 3x2 Matrix) */
 .checklist-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 16px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 1080px) {
+  .checklist-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .checklist-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .check-item-card {
-  background: #ffffff;
-  border-radius: 10px;
-  padding: 18px 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  border-left: 4px solid #cbd5e1;
+  justify-content: space-between;
+  height: 165px;
+  min-height: 165px;
+  box-sizing: border-box;
+  transition: all 0.15s ease;
+}
+
+.check-item-card:hover {
+  border-color: var(--brand, #2563eb);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 }
 
 .check-item-card.status-ready {
-  border-left-color: #16a34a;
-  border-top: 1px solid #e2e8f0;
-  border-right: 1px solid #e2e8f0;
-  border-bottom: 1px solid #e2e8f0;
+  border: 1px solid var(--border, #e2e8f0);
 }
 
 .check-item-card.status-missing {
-  border-left-color: #ef4444;
-  border-top: 1px solid #fee2e2;
-  border-right: 1px solid #fee2e2;
-  border-bottom: 1px solid #fee2e2;
-  background-color: #fffcfc;
+  border-color: rgba(239, 68, 68, 0.35);
+  background-color: var(--crit-bg, #fef2f2);
 }
 
 .check-item-card.status-warning {
-  border-left-color: #f59e0b;
-  border-top: 1px solid #fef3c7;
-  border-right: 1px solid #fef3c7;
-  border-bottom: 1px solid #fef3c7;
-  background-color: #fffdfa;
+  border-color: rgba(245, 158, 11, 0.35);
+  background-color: var(--warn-bg, #fffbeb);
 }
 
 .cic-head {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 8px;
 }
 
 .cic-title-group {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1;
+  min-width: 0;
 }
 
 .cic-cat {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #94a3b8;
+  letter-spacing: 0.06em;
+  color: var(--ink-muted, #94a3b8);
 }
 
 .cic-title {
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--ink, #0f172a);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cic-badge {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 4px;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
 }
 
 .badge-ready {
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--good-bg, #ecfdf5);
+  color: var(--good-text, #059669);
+  border: 1px solid var(--good-border, #a7f3d0);
 }
 
 .badge-missing {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--crit-bg, #fef2f2);
+  color: var(--crit-text, #b91c1c);
+  border: 1px solid var(--crit-border, #fecaca);
 }
 
 .badge-warning {
-  background: #fef3c7;
-  color: #b45309;
+  background: var(--warn-bg, #fffbeb);
+  color: var(--warn-text, #b45309);
+  border: 1px solid var(--warn-border, #fde68a);
 }
 
-.cic-metric-row {
+.cic-metric-zone {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 6px;
-  margin-top: 4px;
+  height: 40px;
+  min-height: 40px;
+  margin: 4px 0;
 }
 
 .cic-metric {
   display: flex;
   align-items: baseline;
-  gap: 4px;
+  gap: 6px;
 }
 
 .metric-val {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 800;
-  color: #0f172a;
-  font-family: monospace;
+  color: var(--ink, #0f172a);
+  line-height: 1;
 }
 
 .metric-total {
-  font-size: 12px;
-  color: #64748b;
+  font-size: 11.5px;
+  color: var(--ink-muted, #64748b);
+  font-weight: 500;
 }
 
 .cic-track {
-  height: 6px;
-  background-color: #f1f5f9;
+  height: 4px;
+  background-color: var(--border-subtle, #f1f5f9);
   border-radius: 999px;
   overflow: hidden;
 }
 
 .cic-fill {
   height: 100%;
-  background-color: #3b82f6;
+  background-color: var(--brand, #3b82f6);
   border-radius: 999px;
   transition: width 0.3s ease;
 }
 
 .cic-fill.fill-complete {
-  background-color: #16a34a;
+  background-color: var(--good, #10b981);
 }
 
 .cic-detail {
-  font-size: 12.5px;
-  color: #475569;
+  font-size: 11.5px;
+  color: var(--ink-secondary, #475569);
   line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+  height: 32px;
 }
 
 /* Activity Log */

@@ -643,20 +643,21 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 24px 28px;
-  background: #ffffff;
-  border-radius: 14px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+  padding: 20px 24px;
+  background: var(--surface, #ffffff);
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  margin-bottom: 20px;
 }
 
 .cert-certified {
-  border: 1px solid #bbf7d0;
-  border-left: 6px solid #16a34a;
+  border: 1px solid var(--good-border, #bbf7d0);
+  background: var(--surface, #ffffff);
 }
 
 .cert-attention {
-  border: 1px solid #fecaca;
-  border-left: 6px solid #dc2626;
+  border: 1px solid var(--crit-border, #fecaca);
+  background: var(--surface, #ffffff);
 }
 
 .cert-kicker {
@@ -740,11 +741,17 @@ onMounted(() => {
 }
 
 .kpi-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 16px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
+  padding: 16px 18px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 116px;
+  min-height: 116px;
+  box-sizing: border-box;
 }
 
 .kpi-head {

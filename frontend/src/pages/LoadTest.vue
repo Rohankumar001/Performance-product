@@ -3315,12 +3315,15 @@ onUnmounted(() => {
   gap: 14px;
 }
 .kpi-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 8px;
   padding: 16px;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
+  min-height: 116px;
+  box-sizing: border-box;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
   transition: all 0.2s ease;
 }
