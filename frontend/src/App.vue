@@ -3,10 +3,19 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
 import {
-  ChevronRight,
+  Server,
+  Database,
+  Activity,
+  FileCheck2,
+  History,
+  Bookmark,
+  Globe,
+  SlidersHorizontal,
+  BookOpen,
   ChevronDown,
   HelpCircle,
-  Check
+  Check,
+  ExternalLink
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -135,81 +144,76 @@ function goToConnections() {
           <span class="mono">{{ siteDomain }}</span>
           <span class="site-env">{{ activeEnv }} · {{ frappeVersion }}</span>
         </span>
-        <svg class="ic muted" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-          <path d="m7 15 5 5 5-5"/>
-          <path d="m7 9 5-5 5 5"/>
-        </svg>
+        <ChevronDown :size="14" class="muted" />
       </button>
 
       <div class="nav-label">Go-live check · Run #{{ runNumber }}</div>
       <nav class="steps">
         <RouterLink to="/connections" class="step" :class="stepClass(1)">
-          <span class="step-mark">
-            <svg v-if="isStepMarkDone(1)" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5"/>
-            </svg>
-            <span v-else>1</span>
+          <Server :size="16" class="step-icon" />
+          <span class="step-title">Connect site</span>
+          <span class="step-status">
+            <span v-if="isStepMarkDone(1)" class="badge-done" title="Completed">
+              <Check :size="11" />
+            </span>
+            <span v-else-if="isStepCurrent(1)" class="badge-cur">1</span>
+            <span v-else class="badge-num">1</span>
           </span>
-          <span>Connect site</span>
         </RouterLink>
 
         <RouterLink to="/prerequisites" class="step" :class="stepClass(2)">
-          <span class="step-mark">
-            <svg v-if="isStepMarkDone(2)" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5"/>
-            </svg>
-            <span v-else>2</span>
+          <Database :size="16" class="step-icon" />
+          <span class="step-title">Prepare test data</span>
+          <span class="step-status">
+            <span v-if="isStepMarkDone(2)" class="badge-done" title="Completed">
+              <Check :size="11" />
+            </span>
+            <span v-else-if="isStepCurrent(2)" class="badge-cur">2</span>
+            <span v-else class="badge-num">2</span>
           </span>
-          <span>Prepare test data</span>
         </RouterLink>
 
         <RouterLink to="/load-test" class="step" :class="stepClass(3)">
-          <span class="step-mark">
-            <svg v-if="isStepMarkDone(3)" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5"/>
-            </svg>
-            <span v-else>3</span>
+          <Activity :size="16" class="step-icon" />
+          <span class="step-title">Configure load test</span>
+          <span class="step-status">
+            <span v-if="isStepMarkDone(3)" class="badge-done" title="Completed">
+              <Check :size="11" />
+            </span>
+            <span v-else-if="isStepCurrent(3)" class="badge-cur">3</span>
+            <span v-else class="badge-num">3</span>
           </span>
-          <span>Configure load test</span>
         </RouterLink>
 
         <RouterLink to="/reports" class="step" :class="stepClass(4)">
-          <span class="step-mark">
-            <svg v-if="isStepMarkDone(4)" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5"/>
-            </svg>
-            <span v-else>4</span>
+          <FileCheck2 :size="16" class="step-icon" />
+          <span class="step-title">Go-live report</span>
+          <span class="step-status">
+            <span v-if="isStepMarkDone(4)" class="badge-done" title="Completed">
+              <Check :size="11" />
+            </span>
+            <span v-else-if="isStepCurrent(4)" class="badge-cur">4</span>
+            <span v-else class="badge-num">4</span>
           </span>
-          <span>Go-live report</span>
         </RouterLink>
       </nav>
 
       <div class="nav-label">Workspace</div>
       <nav class="nav">
-        <RouterLink to="/reports">
-          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9"/>
-            <path d="M12 7v5l3 2"/>
-          </svg>
+        <RouterLink to="/reports" :class="{ active: route.path === '/reports' }">
+          <History :size="16" class="nav-icon" />
           <span>Test runs</span>
           <span class="count">{{ runsCount }}</span>
         </RouterLink>
 
-        <RouterLink to="/load-test">
-          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>
-            <path d="M14 3v5h5"/>
-          </svg>
+        <RouterLink to="/load-test" :class="{ active: route.path === '/load-test' }">
+          <Bookmark :size="16" class="nav-icon" />
           <span>Saved plans</span>
           <span class="count">{{ plansCount }}</span>
         </RouterLink>
 
-        <RouterLink to="/connections">
-          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="18" height="7" rx="1.5"/>
-            <rect x="3" y="13" width="18" height="7" rx="1.5"/>
-            <path d="M7 7.5h.01M7 16.5h.01"/>
-          </svg>
+        <RouterLink to="/connections" :class="{ active: route.path === '/connections' }">
+          <Globe :size="16" class="nav-icon" />
           <span>Sites</span>
           <span class="count">{{ sitesCount }}</span>
         </RouterLink>
@@ -218,20 +222,13 @@ function goToConnections() {
       <div class="sidebar-foot">
         <nav class="nav">
           <RouterLink to="/connections">
-            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/>
-              <circle cx="15" cy="6" r="2"/>
-              <circle cx="9" cy="12" r="2"/>
-              <circle cx="17" cy="18" r="2"/>
-            </svg>
+            <SlidersHorizontal :size="16" class="nav-icon" />
             <span>Settings</span>
           </RouterLink>
           <a href="https://github.com/frappe/perfproof" target="_blank" rel="noopener">
-            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5A2.5 2.5 0 0 0 4 21.5"/>
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-            </svg>
+            <BookOpen :size="16" class="nav-icon" />
             <span>Documentation</span>
+            <ExternalLink :size="12" class="muted" style="margin-left: auto;" />
           </a>
         </nav>
         <div class="user">
@@ -261,12 +258,8 @@ function goToConnections() {
             <span class="dot" :class="isConnected ? 'dot-green' : 'dot-gray'"></span>
             Non-production
           </span>
-          <button class="icon-btn" title="Help">
-            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9"/>
-              <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/>
-              <path d="M12 17h.01"/>
-            </svg>
+          <button class="icon-btn" title="Documentation & Help">
+            <HelpCircle :size="16" />
           </button>
         </div>
       </header>

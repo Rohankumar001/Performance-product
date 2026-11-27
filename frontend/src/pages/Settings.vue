@@ -42,11 +42,11 @@ onMounted(loadSettings)
 </script>
 
 <template>
-  <div>
-    <div class="page-header">
+  <div class="page">
+    <div class="page-head">
       <div>
-        <h1 class="page-title">PerfProof Settings & Safety Limits</h1>
-        <p class="page-desc">Configure AI providers, SLA thresholds, and production safeguard blocklists</p>
+        <h1>PerfProof Settings & Safety Limits</h1>
+        <p class="muted small" style="margin-top: 4px;">Configure AI providers, SLA thresholds, and production safeguard blocklists</p>
       </div>
       <div>
         <button class="btn btn-primary" :disabled="saving" @click="handleSave">

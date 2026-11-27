@@ -59,17 +59,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div>
+  <div class="page">
     <!-- Run Live Header -->
-    <div class="page-header">
+    <div class="page-head">
       <div>
         <div style="display: flex; align-items: center; gap: 8px;">
-          <h1 class="page-title">{{ runData.name }}</h1>
-          <span style="display: inline-flex; align-items: center; gap: 4px; background: #fee2e2; color: #dc2626; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 9999px;">
+          <h1>{{ runData.name }}</h1>
+          <span class="badge badge-red">
             ● LIVE
           </span>
         </div>
-        <p class="page-desc">Stage {{ runData.stage }} of {{ runData.total_stages }} · {{ runData.users }} Virtual Users · Elapsed: {{ runData.elapsed }}</p>
+        <p class="muted small" style="margin-top: 4px;">Stage {{ runData.stage }} of {{ runData.total_stages }} · {{ runData.users }} Virtual Users · Elapsed: {{ runData.elapsed }}</p>
       </div>
       <div style="display: flex; gap: 8px;">
         <button class="btn btn-danger" @click="handleStop">Stop Run</button>

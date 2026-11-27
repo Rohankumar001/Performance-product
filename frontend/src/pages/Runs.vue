@@ -22,11 +22,11 @@ onMounted(loadRuns)
 </script>
 
 <template>
-  <div>
-    <div class="page-header">
+  <div class="page">
+    <div class="page-head">
       <div>
-        <h1 class="page-title">Performance Runs & Concurrency Tests</h1>
-        <p class="page-desc">History of all stepped load tests and micro-verification runs</p>
+        <h1>Performance Runs & Concurrency Tests</h1>
+        <p class="muted small" style="margin-top: 4px;">History of all stepped load tests and micro-verification runs</p>
       </div>
       <div>
         <RouterLink to="/load-test" class="btn btn-primary">Start New Run</RouterLink>

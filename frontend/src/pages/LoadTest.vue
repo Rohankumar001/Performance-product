@@ -525,7 +525,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="page" style="max-width: 1280px;">
+  <div class="page">
     <!-- Page Header -->
     <div class="page-head">
       <div>

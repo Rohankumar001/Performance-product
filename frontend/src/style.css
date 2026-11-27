@@ -1,15 +1,15 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-  --page: #FAFAFA;
+  --page: #F8FAFC;
   --surface: #FFFFFF;
-  --subtle: #F4F4F5;
-  --border: #E4E4E7;
-  --border-strong: #D4D4D8;
-  --text: #18181B;
-  --text-2: #52525B;
-  --text-3: #71717A;
-  --text-4: #A1A1AA;
+  --subtle: #F1F5F9;
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --text: #0F172A;
+  --text-2: #334155;
+  --text-3: #64748B;
+  --text-4: #94A3B8;
   --accent: #2563EB;
   --accent-bg: #EFF6FF;
   --green: #15803D;
@@ -105,7 +105,7 @@ input, select, textarea {
 /* ---------- Shell Layout ---------- */
 .app {
   display: grid;
-  grid-template-columns: 248px 1fr;
+  grid-template-columns: 240px 1fr;
   min-height: 100vh;
 }
 
@@ -201,31 +201,164 @@ input, select, textarea {
   margin-bottom: 20px;
 }
 
-.step, .nav a {
+.step {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 34px;
-  padding: 0 8px;
+  height: 36px;
+  padding: 0 10px;
   border-radius: 6px;
   color: var(--text-2);
   font-weight: 500;
   font-size: 13px;
-  transition: background 0.15s ease;
+  transition: all 0.15s ease;
+  position: relative;
+  text-decoration: none;
+}
+
+.step-icon {
+  flex: none;
+  color: var(--text-3);
+  transition: color 0.15s ease;
+}
+
+.step-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+}
+
+.badge-done {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--green-bg);
+  color: var(--green-dot);
+  border: 1px solid var(--green-dot);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.badge-cur {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.badge-num {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--subtle);
+  color: var(--text-4);
+  font-size: 11px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.step:hover {
+  background: var(--subtle);
+  color: var(--text);
+}
+
+.step:hover .step-icon {
+  color: var(--text);
+}
+
+.step.current {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.step.current .step-icon {
+  color: var(--accent);
+}
+
+.step.done {
+  color: var(--text-2);
+}
+
+.step.done .step-icon {
+  color: var(--green-dot);
+}
+
+.step.todo {
+  color: var(--text-3);
+}
+
+/* Nav links in sidebar */
+.nav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-weight: 500;
+  font-size: 13px;
+  transition: all 0.15s ease;
+  text-decoration: none;
+}
+
+.nav a .nav-icon {
+  flex: none;
+  color: var(--text-3);
+  transition: color 0.15s ease;
 }
 
 .nav a .ic {
   color: var(--text-3);
 }
 
-.nav a:hover, .step:hover {
+.nav a:hover {
   background: var(--subtle);
+  color: var(--text);
+}
+
+.nav a:hover .nav-icon, .nav a:hover .ic {
+  color: var(--text);
+}
+
+.nav a.active, .nav a.router-link-active {
+  background: var(--subtle);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.nav a.active .nav-icon, .nav a.router-link-active .nav-icon {
+  color: var(--text);
 }
 
 .count {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 500;
   color: var(--text-3);
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 10px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -241,32 +374,6 @@ input, select, textarea {
   border: 1.5px solid var(--border-strong);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
-}
-
-.step.done {
-  color: var(--text-2);
-}
-
-.step.done .step-mark {
-  background: var(--green-dot);
-  border-color: var(--green-dot);
-  color: #fff;
-}
-
-.step.current {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-
-.step.current .step-mark {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
-}
-
-.step.todo {
-  color: var(--text-3);
 }
 
 .sidebar-foot {
@@ -377,8 +484,10 @@ input, select, textarea {
 }
 
 .page {
-  max-width: 1160px;
-  padding: 28px 32px 40px;
+  max-width: 1240px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 32px 64px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -835,22 +944,26 @@ input, select, textarea {
 .btn-primary {
   background: var(--text);
   color: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #27272A;
+  background: #1E293B;
+  border-color: #1E293B;
 }
 
 .btn-secondary {
   background: var(--surface);
-  color: var(--text);
+  color: var(--text-2);
   border: 1px solid var(--border-strong);
   box-shadow: 0 1px 1px rgba(0, 0, 0, 0.03);
 }
 
 .btn-secondary:hover:not(:disabled) {
   background: var(--subtle);
+  color: var(--text);
+  border-color: var(--border-strong);
 }
 
 .btn-ghost {
