@@ -6,18 +6,7 @@ import {
   ChevronRight,
   ChevronDown,
   HelpCircle,
-  Check,
-  Search,
-  Bell,
-  ExternalLink,
-  ShieldAlert,
-  Server,
-  Layers,
-  PlayCircle,
-  FileText,
-  Sliders,
-  Settings as SettingsIcon,
-  BookOpen
+  Check
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -33,12 +22,12 @@ const runsCount = ref(24)
 const plansCount = ref(3)
 const sitesCount = ref(2)
 
-const userName = ref('Administrator')
-const userRole = ref('System Manager')
+const userName = ref('Kesav T.')
+const userRole = ref('Tridots Tech')
 const userInitials = computed(() => {
   const parts = userName.value.split(' ')
   if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-  return (userName.value.slice(0, 2) || 'AD').toUpperCase()
+  return (userName.value.slice(0, 2) || 'PP').toUpperCase()
 })
 
 const pageBreadcrumb = computed(() => {
@@ -47,7 +36,6 @@ const pageBreadcrumb = computed(() => {
   if (p.startsWith('/prerequisites')) return 'Prepare test data'
   if (p.startsWith('/load-test')) return 'Configure load test'
   if (p.startsWith('/reports')) return 'Go-live report'
-  if (p.startsWith('/settings')) return 'Settings'
   return 'Connect site'
 })
 
@@ -97,7 +85,8 @@ onMounted(async () => {
         step1Done.value = isConnected.value
       }
     }
-
+    
+    // Check prerequisites status
     try {
       const prereqs = await api.checkPrerequisites('Sales Order', 100)
       if (prereqs && prereqs.all_ready) {
@@ -105,6 +94,7 @@ onMounted(async () => {
       }
     } catch (_) {}
 
+    // Check saved plans count
     try {
       const plans = await api.listLoadTestPlans()
       if (plans && Array.isArray(plans)) {
@@ -112,8 +102,9 @@ onMounted(async () => {
       }
     } catch (_) {}
 
+    // Check user info from Frappe boot
     if (window.boot && window.boot.user) {
-      userName.value = window.boot.user.full_name || window.boot.user.name || 'Administrator'
+      userName.value = window.boot.user.full_name || window.boot.user.name || 'Kesav T.'
     }
   } catch (e) {
     console.warn('App initialization error', e)
@@ -126,170 +117,164 @@ function goToConnections() {
 </script>
 
 <template>
-  <div class="frappe-app">
-    <!-- Frappe Standard Desk Topbar (Navbar: 48px) -->
-    <header class="frappe-navbar">
-      <div class="navbar-left">
-        <!-- Frappe Logo / Brand -->
-        <a href="/app" class="navbar-brand-logo" title="Back to Frappe Desk">
-          <svg class="frappe-logo-icon" width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <rect width="24" height="24" rx="5" fill="#171717"/>
-            <path d="M7 6h10v3.2H10.4v2.6h5.4v3.2h-5.4V18H7V6z" fill="#FFFFFF"/>
+  <div class="app">
+    <!-- App Sidebar: 248px -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">
+          <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 5v14l11-7z"/>
           </svg>
-        </a>
-
-        <!-- Workspace Title / Breadcrumb dropdown -->
-        <div class="navbar-app-title">
-          <span class="desk-breadcrumb">Desk</span>
-          <span class="desk-breadcrumb-sep">/</span>
-          <span class="app-current">PerfProof</span>
-          <ChevronDown class="ic-xs text-muted" />
         </div>
-
-        <!-- Frappe Awesomebar (Global Search) -->
-        <div class="navbar-search">
-          <Search class="search-icon" />
-          <input
-            type="text"
-            class="search-input"
-            placeholder="Search or type a command (Ctrl + G)"
-            readonly
-          />
-          <span class="search-kbd">Ctrl + G</span>
-        </div>
+        <span>PerfProof</span>
       </div>
 
-      <div class="navbar-right">
-        <!-- Switch to Desk Button -->
-        <a href="/app" class="btn btn-default btn-xs desk-switch-btn" title="Open Frappe Desk (/app)">
-          <ExternalLink class="ic-xs" />
-          <span>Desk</span>
-        </a>
-
-        <!-- Environment Indicator Pill -->
-        <span class="indicator-pill green" title="Production safeguarded">
-          <span class="indicator-dot"></span>
-          <span>Non-production</span>
+      <button class="site-switch" @click="goToConnections" title="Switch active target site">
+        <span class="dot" :class="isConnected ? 'dot-green' : 'dot-gray'"></span>
+        <span class="site-text">
+          <span class="mono">{{ siteDomain }}</span>
+          <span class="site-env">{{ activeEnv }} · {{ frappeVersion }}</span>
         </span>
+        <svg class="ic muted" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m7 15 5 5 5-5"/>
+          <path d="m7 9 5-5 5 5"/>
+        </svg>
+      </button>
 
-        <!-- Notification Bell -->
-        <button class="navbar-icon-btn" title="Notifications">
-          <Bell class="ic-sm" />
-        </button>
+      <div class="nav-label">Go-live check · Run #{{ runNumber }}</div>
+      <nav class="steps">
+        <RouterLink to="/connections" class="step" :class="stepClass(1)">
+          <span class="step-mark">
+            <svg v-if="isStepMarkDone(1)" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 6 9 17l-5-5"/>
+            </svg>
+            <span v-else>1</span>
+          </span>
+          <span>Connect site</span>
+        </RouterLink>
 
-        <!-- Help Icon -->
-        <button class="navbar-icon-btn" title="Documentation & Help">
-          <HelpCircle class="ic-sm" />
-        </button>
+        <RouterLink to="/prerequisites" class="step" :class="stepClass(2)">
+          <span class="step-mark">
+            <svg v-if="isStepMarkDone(2)" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 6 9 17l-5-5"/>
+            </svg>
+            <span v-else>2</span>
+          </span>
+          <span>Prepare test data</span>
+        </RouterLink>
 
-        <div class="navbar-divider"></div>
+        <RouterLink to="/load-test" class="step" :class="stepClass(3)">
+          <span class="step-mark">
+            <svg v-if="isStepMarkDone(3)" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 6 9 17l-5-5"/>
+            </svg>
+            <span v-else>3</span>
+          </span>
+          <span>Configure load test</span>
+        </RouterLink>
 
-        <!-- User Avatar & Dropdown -->
-        <div class="user-avatar-badge" :title="userName">
-          <span class="avatar-initials">{{ userInitials }}</span>
-          <span class="avatar-name">{{ userName }}</span>
+        <RouterLink to="/reports" class="step" :class="stepClass(4)">
+          <span class="step-mark">
+            <svg v-if="isStepMarkDone(4)" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 6 9 17l-5-5"/>
+            </svg>
+            <span v-else>4</span>
+          </span>
+          <span>Go-live report</span>
+        </RouterLink>
+      </nav>
+
+      <div class="nav-label">Workspace</div>
+      <nav class="nav">
+        <RouterLink to="/reports">
+          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 7v5l3 2"/>
+          </svg>
+          <span>Test runs</span>
+          <span class="count">{{ runsCount }}</span>
+        </RouterLink>
+
+        <RouterLink to="/load-test">
+          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>
+            <path d="M14 3v5h5"/>
+          </svg>
+          <span>Saved plans</span>
+          <span class="count">{{ plansCount }}</span>
+        </RouterLink>
+
+        <RouterLink to="/connections">
+          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="7" rx="1.5"/>
+            <rect x="3" y="13" width="18" height="7" rx="1.5"/>
+            <path d="M7 7.5h.01M7 16.5h.01"/>
+          </svg>
+          <span>Sites</span>
+          <span class="count">{{ sitesCount }}</span>
+        </RouterLink>
+      </nav>
+
+      <div class="sidebar-foot">
+        <nav class="nav">
+          <RouterLink to="/connections">
+            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/>
+              <circle cx="15" cy="6" r="2"/>
+              <circle cx="9" cy="12" r="2"/>
+              <circle cx="17" cy="18" r="2"/>
+            </svg>
+            <span>Settings</span>
+          </RouterLink>
+          <a href="https://github.com/frappe/perfproof" target="_blank" rel="noopener">
+            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5A2.5 2.5 0 0 0 4 21.5"/>
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            </svg>
+            <span>Documentation</span>
+          </a>
+        </nav>
+        <div class="user">
+          <div class="avatar">{{ userInitials }}</div>
+          <div>
+            <div class="u-name">{{ userName }}</div>
+            <div class="u-role">{{ userRole }}</div>
+          </div>
         </div>
       </div>
-    </header>
+    </aside>
 
-    <!-- Frappe Standard Layout (Sidebar + Main) -->
-    <div class="frappe-layout">
-      <!-- Frappe Standard Desk Sidebar: 220px -->
-      <aside class="frappe-sidebar">
-        <!-- Target Site Profile Card -->
-        <div class="target-site-card" @click="goToConnections" title="Switch active target site">
-          <div class="site-header-row">
-            <span class="indicator-dot" :class="isConnected ? 'bg-green' : 'bg-gray'"></span>
-            <span class="site-url mono">{{ siteDomain }}</span>
-          </div>
-          <div class="site-sub-row">
-            <span>{{ activeEnv }}</span>
-            <span>·</span>
-            <span>{{ frappeVersion }}</span>
-          </div>
+    <!-- Main Content Shell -->
+    <div class="main">
+      <!-- Top Bar: 52px, white, bottom border -->
+      <header class="topbar">
+        <div class="crumbs">
+          <span v-if="route.path.startsWith('/reports')">Test runs</span>
+          <span v-else>Go-live check</span>
+          <span class="sep">/</span>
+          <span>Run #{{ runNumber }}</span>
+          <span class="sep">/</span>
+          <span class="cur">{{ pageBreadcrumb }}</span>
         </div>
-
-        <!-- Section: Go-live Steps -->
-        <div class="sidebar-section-title">GO-LIVE STEPS</div>
-        <nav class="sidebar-nav">
-          <RouterLink to="/connections" class="sidebar-nav-item" :class="stepClass(1)">
-            <span class="step-num">
-              <Check v-if="isStepMarkDone(1)" class="ic-xs" />
-              <span v-else>1</span>
-            </span>
-            <span class="nav-text">Connect site</span>
-          </RouterLink>
-
-          <RouterLink to="/prerequisites" class="sidebar-nav-item" :class="stepClass(2)">
-            <span class="step-num">
-              <Check v-if="isStepMarkDone(2)" class="ic-xs" />
-              <span v-else>2</span>
-            </span>
-            <span class="nav-text">Prepare test data</span>
-          </RouterLink>
-
-          <RouterLink to="/load-test" class="sidebar-nav-item" :class="stepClass(3)">
-            <span class="step-num">
-              <Check v-if="isStepMarkDone(3)" class="ic-xs" />
-              <span v-else>3</span>
-            </span>
-            <span class="nav-text">Configure load test</span>
-          </RouterLink>
-
-          <RouterLink to="/reports" class="sidebar-nav-item" :class="stepClass(4)">
-            <span class="step-num">
-              <Check v-if="isStepMarkDone(4)" class="ic-xs" />
-              <span v-else>4</span>
-            </span>
-            <span class="nav-text">Go-live report</span>
-          </RouterLink>
-        </nav>
-
-        <!-- Section: Workspace -->
-        <div class="sidebar-section-title">WORKSPACE</div>
-        <nav class="sidebar-nav">
-          <RouterLink to="/reports" class="sidebar-nav-item">
-            <FileText class="ic-sm" />
-            <span class="nav-text">Test runs</span>
-            <span class="nav-badge">{{ runsCount }}</span>
-          </RouterLink>
-
-          <RouterLink to="/load-test" class="sidebar-nav-item">
-            <Sliders class="ic-sm" />
-            <span class="nav-text">Saved plans</span>
-            <span class="nav-badge">{{ plansCount }}</span>
-          </RouterLink>
-
-          <RouterLink to="/connections" class="sidebar-nav-item">
-            <Server class="ic-sm" />
-            <span class="nav-text">Sites</span>
-            <span class="nav-badge">{{ sitesCount }}</span>
-          </RouterLink>
-
-          <RouterLink to="/settings" class="sidebar-nav-item">
-            <SettingsIcon class="ic-sm" />
-            <span class="nav-text">Settings</span>
-          </RouterLink>
-        </nav>
-
-        <!-- Sidebar Footer -->
-        <div class="sidebar-bottom">
-          <a
-            href="https://github.com/frappe/perfproof"
-            target="_blank"
-            rel="noopener"
-            class="sidebar-nav-item foot-link"
-          >
-            <BookOpen class="ic-sm" />
-            <span class="nav-text">Documentation</span>
-          </a>
+        <div class="top-actions">
+          <span class="env-tag">
+            <span class="dot" :class="isConnected ? 'dot-green' : 'dot-gray'"></span>
+            Non-production
+          </span>
+          <button class="icon-btn" title="Help">
+            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/>
+              <path d="M12 17h.01"/>
+            </svg>
+          </button>
         </div>
-      </aside>
+      </header>
 
-      <!-- Main Content Area -->
-      <main class="frappe-main">
+      <!-- Page View -->
+      <div class="scroll">
         <RouterView />
-      </main>
+      </div>
     </div>
   </div>
 </template>
