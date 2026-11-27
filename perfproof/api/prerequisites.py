@@ -39,7 +39,7 @@ def parse_prerequisites_prompt(prompt: str) -> dict:
         return {}
 
     # 1. Customers (e.g. "30 customer detail", "30 customers", "30 accounts")
-    cust_match = re.search(r"(\d+)\s*(?:test\s*)?customers?", p)
+    cust_match = re.search(r"(\d+)\s*(?:test\s*)?(?:customers?|accounts?|clients?)", p)
     target_customers = int(cust_match.group(1)) if cust_match else None
 
     # 2. Users (e.g. "100 users", "100 virtual users", "100 vus", "scale 100")
@@ -47,7 +47,7 @@ def parse_prerequisites_prompt(prompt: str) -> dict:
     target_users = int(user_match.group(1)) if user_match else None
 
     # 3. Items (e.g. "5 items", "10 products")
-    item_match = re.search(r"(\d+)\s*(?:test\s*)?(?:sales\s*)?(?:items?|products?|skus?)", p)
+    item_match = re.search(r"(\d+)\s*(?:test\s*)?(?:sales\s*)?(?:items?|products?|skus?|materials?|articles?)", p)
     target_items = int(item_match.group(1)) if item_match else None
 
     # 4. Address & Phone (e.g. "address and phone nummber", "with address")

@@ -41,6 +41,7 @@ const showOverflowMenu = ref(false)
 // Execution States
 const isChecking = ref(false)
 const isProvisioning = ref(false)
+const isApplyingPrompt = ref(false)
 const checkResult = ref(null)
 const lastCheckedText = ref('Just now')
 
@@ -152,24 +153,57 @@ async function handleRemoveTestData() {
   }
 }
 
-function applyPrompt() {
-  if (!promptInput.value.trim()) return
-  const p = promptInput.value.toLowerCase()
+async function applyPrompt() {
+  if (!promptInput.value.trim() || isApplyingPrompt.value) return
+  isApplyingPrompt.value = true
+  try {
+    const p = promptInput.value.toLowerCase()
 
-  const custMatch = p.match(/(\d+)\s*(?:test\s*)?customers?/)
-  if (custMatch) targetCustomers.value = parseInt(custMatch[1], 10)
+    const custMatch = p.match(/(\d+)\s*(?:test\s*)?(?:customers?|accounts?|clients?)/)
+    if (custMatch) targetCustomers.value = parseInt(custMatch[1], 10)
 
-  const userMatch = p.match(/(\d+)\s*(?:virtual\s*|concurrent\s*)?(?:users?|vus?|threads?)/)
-  if (userMatch) targetUsers.value = parseInt(userMatch[1], 10)
+    const userMatch = p.match(/(\d+)\s*(?:virtual\s*|concurrent\s*)?(?:users?|vus?|threads?)/)
+    if (userMatch) targetUsers.value = parseInt(userMatch[1], 10)
 
-  const itemMatch = p.match(/(\d+)\s*(?:test\s*)?(?:sales\s*)?(?:items?|products?|skus?)/)
-  if (itemMatch) targetItems.value = parseInt(itemMatch[1], 10)
+    const itemMatch = p.match(/(\d+)\s*(?:test\s*)?(?:sales\s*)?(?:items?|products?|skus?|materials?|articles?)/)
+    if (itemMatch) targetItems.value = parseInt(itemMatch[1], 10)
 
-  requireAddress.value = /address|location|street/.test(p)
-  requirePhone.value = /phone|mobile|contact|num+ber|tel/.test(p)
+    if (/address|location|street/.test(p)) requireAddress.value = true
+    if (/phone|mobile|contact|num+ber|tel/.test(p)) requirePhone.value = true
 
-  showPromptModal.value = false
-  runChecks()
+    // Call validateAndProvision with prompt to enforce, provision missing, and validate state
+    const res = await api.validateAndProvision(
+      selectedScenario.value,
+      targetUsers.value,
+      null,
+      targetCustomers.value,
+      targetItems.value,
+      requireAddress.value,
+      requirePhone.value,
+      promptInput.value
+    )
+
+    if (res && res.refreshed_check) {
+      checkResult.value = res.refreshed_check
+      if (res.refreshed_check.target_customers) targetCustomers.value = res.refreshed_check.target_customers
+      if (res.refreshed_check.target_users) targetUsers.value = res.refreshed_check.target_users
+      if (res.refreshed_check.target_items) targetItems.value = res.refreshed_check.target_items
+      if (res.refreshed_check.require_address !== undefined) requireAddress.value = !!res.refreshed_check.require_address
+      if (res.refreshed_check.require_phone !== undefined) requirePhone.value = !!res.refreshed_check.require_phone
+    } else {
+      await runChecks()
+    }
+
+    lastCheckedText.value = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    showPromptModal.value = false
+  } catch (err) {
+    console.error('Failed to apply prompt requirements:', err)
+    alert('Failed to apply and validate requirements: ' + (err.message || err))
+    await runChecks()
+    showPromptModal.value = false
+  } finally {
+    isApplyingPrompt.value = false
+  }
 }
 
 async function continueToLoadTest() {
@@ -488,11 +522,11 @@ onMounted(() => {
     </footer>
 
     <!-- Natural Language Prompt Modal -->
-    <div v-if="showPromptModal" class="modal-overlay" @click.self="showPromptModal = false">
+    <div v-if="showPromptModal" class="modal-overlay" @click.self="!isApplyingPrompt && (showPromptModal = false)">
       <div class="modal-card">
         <div class="modal-header">
           <h3>Describe workload requirements</h3>
-          <button type="button" class="icon-btn" @click="showPromptModal = false">
+          <button type="button" class="icon-btn" :disabled="isApplyingPrompt" @click="showPromptModal = false">
             <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <path d="M18 6 6 18M6 6l12 12"/>
             </svg>
@@ -505,12 +539,20 @@ onMounted(() => {
           <textarea
             v-model="promptInput"
             class="modal-textarea"
+            :disabled="isApplyingPrompt"
             placeholder="e.g. 100 users for Sales Order with 30 customers, address and phone"
           ></textarea>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" @click="showPromptModal = false">Cancel</button>
-          <button type="button" class="btn btn-primary" @click="applyPrompt">Apply & validate</button>
+          <button type="button" class="btn btn-secondary" :disabled="isApplyingPrompt" @click="showPromptModal = false">Cancel</button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="isApplyingPrompt"
+            @click="applyPrompt"
+          >
+            {{ isApplyingPrompt ? 'Applying & validating...' : 'Apply & validate' }}
+          </button>
         </div>
       </div>
     </div>
