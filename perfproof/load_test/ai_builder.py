@@ -19,15 +19,20 @@ def generate_ai_test_plan(prompt: str) -> Dict[str, Any]:
     prompt_lower = (prompt or "").lower().strip()
 
     # 1. Extract Virtual Users / Threads
-    user_match = re.search(r"(\d+)\s*(?:virtual\s*)?(?:concurrent\s*)?users?", prompt_lower)
+    user_match = re.search(r"(\d+)\s*(?:virtual\s*)?(?:concurrent\s*)?(?:users?|vus?|threads?|orders?|items?|records?|requests?|transactions?)", prompt_lower)
     if user_match:
         vus = int(user_match.group(1))
-    elif "surge" in prompt_lower or "spike" in prompt_lower:
-        vus = 50
-    elif "heavy" in prompt_lower or "peak" in prompt_lower:
-        vus = 35
     else:
-        vus = 20
+        # Check all numbers in prompt
+        all_nums = [int(n) for n in re.findall(r"\b\d+\b", prompt_lower) if 1 <= int(n) <= 10000]
+        if all_nums:
+            vus = max(all_nums)
+        elif "surge" in prompt_lower or "spike" in prompt_lower:
+            vus = 50
+        elif "heavy" in prompt_lower or "peak" in prompt_lower:
+            vus = 35
+        else:
+            vus = 20
 
     # 2. Extract Ramp-up and Duration
     ramp_match = re.search(r"(\d+)\s*(?:sec|second|s)\s*ramp", prompt_lower)
@@ -49,18 +54,20 @@ def generate_ai_test_plan(prompt: str) -> Dict[str, Any]:
     elif "constant" in prompt_lower or "steady" in prompt_lower:
         profile = "Constant"
 
-    # 3. Detect Target DocType from Prompt
-    doctype_name = _detect_target_doctype(prompt_lower)
+    # 3. Detect Target DocTypes from Prompt
+    doctype_names = _detect_target_doctypes(prompt_lower)
 
     # 4. Check if External LLM is Configured
-    llm_plan = _try_external_llm_plan(prompt, doctype_name, vus, ramp_up, duration_sec, think_time, profile)
+    primary_dt = doctype_names[0]
+    llm_plan = _try_external_llm_plan(prompt, primary_dt, vus, ramp_up, duration_sec, think_time, profile)
     if llm_plan:
+        llm_plan["plan"] = llm_plan
         return llm_plan
 
     # 5. Execute Built-in Intelligent Schema & Payload Synthesis
     return _build_schema_driven_plan(
         prompt=prompt,
-        doctype_name=doctype_name,
+        doctype_names=doctype_names,
         vus=vus,
         ramp_up=ramp_up,
         duration_sec=duration_sec,
@@ -69,67 +76,71 @@ def generate_ai_test_plan(prompt: str) -> Dict[str, Any]:
     )
 
 
-def _detect_target_doctype(prompt_lower: str) -> str:
-    """Identify the target DocType from natural language prompt."""
-    # Priority ordered common ERPNext doctypes
+def _detect_target_doctypes(prompt_lower: str) -> List[str]:
+    """Identify all target DocTypes mentioned in natural language prompt."""
     common_doctypes = [
-        ("purchase order", "Purchase Order"),
-        ("sales order", "Sales Order"),
-        ("sales invoice", "Sales Invoice"),
-        ("purchase invoice", "Purchase Invoice"),
-        ("delivery note", "Delivery Note"),
-        ("purchase receipt", "Purchase Receipt"),
-        ("stock entry", "Stock Entry"),
-        ("payment entry", "Payment Entry"),
-        ("journal entry", "Journal Entry"),
-        ("quotation", "Quotation"),
-        ("customer", "Customer"),
-        ("supplier", "Supplier"),
-        ("item", "Item"),
-        ("lead", "Lead"),
-        ("opportunity", "Opportunity"),
-        ("employee", "Employee"),
-        ("task", "Task"),
-        ("project", "Project"),
-        ("note", "Note"),
-        ("user", "User"),
-        ("company", "Company"),
+        (r"\b(?:[p]?urchase\s*orders?|po)\b", "Purchase Order"),
+        (r"\b(?:sales\s*orders?|so)\b", "Sales Order"),
+        (r"\b(?:sales\s*invoices?|si)\b", "Sales Invoice"),
+        (r"\b(?:[p]?urchase\s*invoices?|pi)\b", "Purchase Invoice"),
+        (r"\b(?:delivery\s*notes?|dn)\b", "Delivery Note"),
+        (r"\b(?:[p]?urchase\s*receipts?|pr)\b", "Purchase Receipt"),
+        (r"\bstock\s*entr(?:y|ies)\b", "Stock Entry"),
+        (r"\bpayment\s*entr(?:y|ies)\b", "Payment Entry"),
+        (r"\bjournal\s*entr(?:y|ies)\b", "Journal Entry"),
+        (r"\bquotations?\b", "Quotation"),
+        (r"\bleads?\b", "Lead"),
+        (r"\bopportunit(?:y|ies)\b", "Opportunity"),
+        (r"\bemployees?\b", "Employee"),
+        (r"\btasks?\b", "Task"),
+        (r"\bprojects?\b", "Project"),
+        (r"\bnotes?\b", "Note"),
+        (r"\bcompan(?:y|ies)\b", "Company"),
+        (r"\busers?\b", "User"),
+        (r"\bcustomers?\b", "Customer"),
+        (r"\bsuppliers?\b", "Supplier"),
+        (r"\bitems?\b", "Item"),
     ]
 
-    # Check aliases
-    if re.search(r"\bpo\b", prompt_lower):
-        return "Purchase Order"
-    if re.search(r"\bso\b", prompt_lower):
-        return "Sales Order"
-    if re.search(r"\bsi\b", prompt_lower):
-        return "Sales Invoice"
-    if re.search(r"\bpi\b", prompt_lower):
-        return "Purchase Invoice"
+    matched = []
+    for pattern, dt in common_doctypes:
+        # Avoid treating "users" as DocType User when used as concurrency metric (e.g. 15 users)
+        if dt == "User" and re.search(r"\b\d+\s*(?:virtual\s*)?(?:concurrent\s*)?users?\b", prompt_lower):
+            continue
 
-    for phrase, dt in common_doctypes:
-        if phrase in prompt_lower:
-            return dt
-        # Check plural
-        if (phrase + "s") in prompt_lower or (phrase + "es") in prompt_lower:
-            return dt
+        # Ignore master entities if they are merely referenced with 'with/for/and' in context of a transaction
+        if dt in ("Customer", "Supplier", "Item"):
+            if re.search(rf"\b(?:with|for|has|and)\s+(?:\w+\s+)?{pattern}", prompt_lower):
+                continue
+            if not re.search(rf"\b(?:create|insert|new|simulate|test)\b.*{pattern}", prompt_lower) and matched:
+                continue
 
-    # Check against all installed DocTypes in database
-    try:
-        all_dts = frappe.get_all("DocType", filters={"istable": 0}, fields=["name"])
-        for d in all_dts:
-            name_lower = d.name.lower()
-            if re.search(rf"\b{re.escape(name_lower)}\b", prompt_lower):
-                return d.name
-    except Exception:
-        pass
+        if re.search(pattern, prompt_lower):
+            if dt not in matched:
+                matched.append(dt)
 
-    # Default fallback
-    return "Sales Order"
+    if not matched:
+        try:
+            all_dts = frappe.get_all("DocType", filters={"istable": 0}, fields=["name"])
+            for d in all_dts:
+                name_lower = d.name.lower()
+                if re.search(rf"\b{re.escape(name_lower)}\b", prompt_lower):
+                    if d.name not in matched:
+                        matched.append(d.name)
+        except Exception:
+            pass
+
+    return matched if matched else ["Sales Order"]
+
+
+def _detect_target_doctype(prompt_lower: str) -> str:
+    """Identify the primary target DocType from natural language prompt."""
+    return _detect_target_doctypes(prompt_lower)[0]
 
 
 def _build_schema_driven_plan(
     prompt: str,
-    doctype_name: str,
+    doctype_names: List[str] | str,
     vus: int,
     ramp_up: int,
     duration_sec: int,
@@ -137,11 +148,11 @@ def _build_schema_driven_plan(
     profile: str,
 ) -> Dict[str, Any]:
     """Introspects DocType schema, generates valid payloads, and sequences JMeter samplers."""
-    doctype_snake = frappe.scrub(doctype_name)
-    title = f"AI Generated: {vus} Users {doctype_name} Concurrency"
+    if isinstance(doctype_names, str):
+        doctype_names = [doctype_names]
 
-    # Introspect Schema and Synthesize Payload
-    payload, mandatory_fields, child_tables = _introspect_and_generate_payload(doctype_name, prompt)
+    doctypes_title = " & ".join(doctype_names)
+    title = f"AI Generated: {vus} Users {doctypes_title} Concurrency"
 
     # Determine primary HTTP method (POST for create/insert, GET for read/browse)
     is_read_only = bool(re.search(r"\b(read|query|fetch|browse|search|get)\b", prompt.lower()) and
@@ -162,59 +173,67 @@ def _build_schema_driven_plan(
         "max_latency_ms": 1000,
     })
 
-    if is_read_only:
-        # GET query sampler
-        samplers.append({
-            "id": f"step_query_{doctype_snake}",
-            "name": f"Query {doctype_name} Registry",
-            "method": "GET",
-            "endpoint": f"/api/resource/{doctype_name}?fields=[\"name\",\"creation\",\"modified\"]&limit_page_length=20",
-            "payload": "{}",
-            "headers": '{"Content-Type": "application/json"}',
-            "extract_variable": "data[0].name",
-            "variable_name": f"{doctype_snake}_name",
-            "expected_status": 200,
-            "max_latency_ms": 2000,
-        })
-    else:
-        # Step 2: Parent Document Creation (POST)
-        samplers.append({
-            "id": f"step_create_{doctype_snake}",
-            "name": f"Create {doctype_name} (POST)",
-            "method": "POST",
-            "endpoint": f"/api/resource/{doctype_name}",
-            "payload": json.dumps(payload, indent=2),
-            "headers": '{"Content-Type": "application/json"}',
-            "extract_variable": "data.name",
-            "variable_name": f"{doctype_snake}_id",
-            "expected_status": 200,
-            "max_latency_ms": 4000,
-        })
+    all_mandatory = []
+    all_child_tables = []
+    primary_payload = {}
 
-        # Step 3: Verification Sampler (GET /api/resource/{doctype}/{{id}})
-        samplers.append({
-            "id": f"step_verify_{doctype_snake}",
-            "name": f"Verify Created {doctype_name} (GET)",
-            "method": "GET",
-            "endpoint": f"/api/resource/{doctype_name}/{{{{{doctype_snake}_id}}}}",
-            "payload": "{}",
-            "headers": '{"Content-Type": "application/json"}',
-            "extract_variable": "",
-            "expected_status": 200,
-            "max_latency_ms": 1500,
-        })
+    for dt in doctype_names:
+        dt_snake = frappe.scrub(dt)
+        payload, mandatory_fields, child_tables = _introspect_and_generate_payload(dt, prompt)
+        if not primary_payload:
+            primary_payload = payload
+        all_mandatory.extend(mandatory_fields)
+        all_child_tables.extend(child_tables)
 
-    return {
+        if is_read_only:
+            samplers.append({
+                "id": f"step_query_{dt_snake}",
+                "name": f"Query {dt} Registry",
+                "method": "GET",
+                "endpoint": f"/api/resource/{dt}?fields=[\"name\",\"creation\",\"modified\"]&limit_page_length=20",
+                "payload": "{}",
+                "headers": '{"Content-Type": "application/json"}',
+                "extract_variable": "data[0].name",
+                "variable_name": f"{dt_snake}_name",
+                "expected_status": 200,
+                "max_latency_ms": 2000,
+            })
+        else:
+            samplers.append({
+                "id": f"step_create_{dt_snake}",
+                "name": f"Create {dt} (POST)",
+                "method": "POST",
+                "endpoint": f"/api/resource/{dt}",
+                "payload": json.dumps(payload, indent=2),
+                "headers": '{"Content-Type": "application/json"}',
+                "extract_variable": "data.name",
+                "variable_name": f"{dt_snake}_id",
+                "expected_status": 200,
+                "max_latency_ms": 4000,
+            })
+            samplers.append({
+                "id": f"step_verify_{dt_snake}",
+                "name": f"Verify Created {dt} (GET)",
+                "method": "GET",
+                "endpoint": f"/api/resource/{dt}/{{{{{dt_snake}_id}}}}",
+                "payload": "{}",
+                "headers": '{"Content-Type": "application/json"}',
+                "extract_variable": "",
+                "expected_status": 200,
+                "max_latency_ms": 1500,
+            })
+
+    result = {
         "title": title,
         "connection_name": "Local Bench (pp.localhost)",
         "ai_prompt": prompt,
         "engine_used": "Built-in Intelligent Schema Engine (Live Introspection)",
-        "introspected_doctype": doctype_name,
-        "introspected_endpoint": f"/api/resource/{doctype_name}",
-        "introspected_mandatory_fields": mandatory_fields,
-        "introspected_child_tables": child_tables,
-        "generated_payload": payload,
-        "correlation_variable": f"{doctype_snake}_id",
+        "introspected_doctype": doctype_names[0],
+        "introspected_endpoint": f"/api/resource/{doctype_names[0]}",
+        "introspected_mandatory_fields": all_mandatory,
+        "introspected_child_tables": all_child_tables,
+        "generated_payload": primary_payload,
+        "correlation_variable": f"{frappe.scrub(doctype_names[0])}_id",
         "thread_group": {
             "virtual_users": vus,
             "ramp_up_sec": ramp_up,
@@ -225,6 +244,10 @@ def _build_schema_driven_plan(
         },
         "samplers": samplers,
     }
+    # Wrap shallow copy as plan for backward and forward compatibility without circular reference
+    plan_copy = dict(result)
+    result["plan"] = plan_copy
+    return result
 
 
 def _introspect_and_generate_payload(doctype_name: str, prompt: str) -> tuple[Dict[str, Any], List[str], List[Dict[str, Any]]]:

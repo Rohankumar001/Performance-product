@@ -358,23 +358,55 @@ async function handleGenerateAIPlan() {
   isGeneratingAI.value = true
   try {
     const res = await api.generateAIPlan(aiPromptInput.value)
-    if (res && res.plan) {
-      if (res.plan.title) testPlan.value.title = res.plan.title
-      if (res.plan.thread_group) {
-        testPlan.value.thread_group.virtual_users = res.plan.thread_group.virtual_users || 50
-        testPlan.value.thread_group.ramp_up_sec = res.plan.thread_group.ramp_up_sec || 10
-        testPlan.value.thread_group.duration_sec = res.plan.thread_group.duration_sec || 60
+    // Support both direct plan object and wrapped { plan: ... }
+    const plan = (res && res.plan) ? res.plan : res
+    if (plan && (plan.title || plan.samplers || plan.thread_group)) {
+      if (plan.title) testPlan.value.title = plan.title
+      if (plan.thread_group) {
+        testPlan.value.thread_group.virtual_users = plan.thread_group.virtual_users ?? 50
+        testPlan.value.thread_group.ramp_up_sec = plan.thread_group.ramp_up_sec ?? 10
+        testPlan.value.thread_group.duration_sec = plan.thread_group.duration_sec ?? 60
+        if (plan.thread_group.think_time_sec !== undefined) {
+          testPlan.value.thread_group.think_time_sec = plan.thread_group.think_time_sec
+        }
+        if (plan.thread_group.concurrency_profile) {
+          testPlan.value.thread_group.concurrency_profile = plan.thread_group.concurrency_profile
+        }
+        if (plan.thread_group.iterations) {
+          testPlan.value.thread_group.iterations = plan.thread_group.iterations
+        }
       }
-      if (res.plan.samplers && Array.isArray(res.plan.samplers)) {
-        testPlan.value.samplers = res.plan.samplers.map((s, i) => ({
+      if (plan.samplers && Array.isArray(plan.samplers)) {
+        testPlan.value.samplers = plan.samplers.map((s, i) => ({
           id: i + 1,
           name: s.name || `Step #${i + 1}`,
           method: s.method || 'GET',
           endpoint: s.endpoint || s.path || '/api/method/ping',
           extract: s.extract_variable || '—',
-          expect: s.expected_status || 200
+          expect: s.expected_status || 200,
+          payload: typeof s.payload === 'object' ? JSON.stringify(s.payload, null, 2) : (s.payload || '{}'),
+          headers: typeof s.headers === 'object' ? JSON.stringify(s.headers, null, 2) : (s.headers || '{"Content-Type": "application/json"}')
         }))
       }
+
+      // Add/update synthesized scenario in the scenario cards
+      const cleanTitle = (plan.title || 'Synthesized Plan').replace(/^AI Generated:\s*/i, '')
+      const aiTemplate = {
+        id: 'ai_synthesized',
+        title: cleanTitle,
+        desc: `Synthesized from: "${aiPromptInput.value}"`,
+        requestsCount: `${testPlan.value.samplers.length} requests`,
+        thread_group: { ...testPlan.value.thread_group },
+        samplers: JSON.parse(JSON.stringify(testPlan.value.samplers))
+      }
+
+      const existingIdx = templates.value.findIndex(t => t.id === 'ai_synthesized')
+      if (existingIdx >= 0) {
+        templates.value[existingIdx] = aiTemplate
+      } else {
+        templates.value.unshift(aiTemplate)
+      }
+      selectedTemplateId.value = 'ai_synthesized'
     }
     showAIPromptModal.value = false
   } catch (e) {
