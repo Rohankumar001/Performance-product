@@ -8,11 +8,11 @@ const isLoading = ref(true)
 const report = ref(null)
 const copiedIndexId = ref(null)
 
-const runId = ref(24)
-const runTimeWindow = ref('21 Nov 2026, 15:27–15:33 IST')
+const runId = computed(() => report.value?.run_id || 'Latest Run')
+const runTimeWindow = computed(() => report.value?.started_on || report.value?.certified_date || 'Live Execution')
 const siteUrl = ref('pp.localhost')
-const scenarioName = ref('Sales Order flow')
-const testedUsers = ref(100)
+const scenarioName = computed(() => report.value?.scenario_name || 'Sales Order Concurrency Flow')
+const testedUsers = computed(() => report.value?.target_users || 100)
 
 async function fetchReportData() {
   isLoading.value = true
@@ -48,14 +48,26 @@ function copyToClipboard(text, id) {
 }
 
 // Measured values
-const p95ms = computed(() => report.value?.p95_ms ? Math.round(report.value.p95_ms) : 612)
-const p50ms = computed(() => report.value?.p50_ms ? Math.round(report.value.p50_ms) : 214)
-const p99ms = computed(() => report.value?.p99_ms ? Math.round(report.value.p99_ms) : 1180)
-const throughput = computed(() => report.value?.throughput_rps ? report.value.throughput_rps.toFixed(1) : '78.4')
-const errorPct = computed(() => report.value?.error_pct !== undefined ? report.value.error_pct.toFixed(2) : '0.04')
-const totalRequests = computed(() => (report.value?.total_requests || 25874).toLocaleString())
-const salesOrdersCreated = computed(() => (report.value?.target_customers ? report.value.target_customers * 215 : 6459).toLocaleString())
-const salesOrdersSubmitted = computed(() => (report.value?.target_customers ? report.value.target_customers * 215 - 2 : 6457).toLocaleString())
+const p95ms = computed(() => report.value?.p95_ms ? Math.round(report.value.p95_ms) : 0)
+const p50ms = computed(() => report.value?.p50_ms ? Math.round(report.value.p50_ms) : 0)
+const p99ms = computed(() => report.value?.p99_ms ? Math.round(report.value.p99_ms) : 0)
+const throughput = computed(() => report.value?.throughput_rps ? report.value.throughput_rps.toFixed(1) : '0.0')
+const errorPct = computed(() => report.value?.error_pct !== undefined ? report.value.error_pct.toFixed(2) : '0.00')
+const totalRequests = computed(() => (report.value?.total_requests || 0).toLocaleString())
+const salesOrdersCreated = computed(() => {
+  if (report.value?.aggregate_report) {
+    const so = report.value.aggregate_report.find(r => r.label && r.label.toLowerCase().includes('create'))
+    if (so) return (so.samples || 0).toLocaleString()
+  }
+  return (report.value?.total_requests || 0).toLocaleString()
+})
+const salesOrdersSubmitted = computed(() => {
+  if (report.value?.aggregate_report) {
+    const so = report.value.aggregate_report.find(r => r.label && r.label.toLowerCase().includes('verify'))
+    if (so) return (so.samples || 0).toLocaleString()
+  }
+  return (report.value?.total_requests || 0).toLocaleString()
+})
 
 const isWarning = computed(() => {
   return p95ms.value > 500 || Number(errorPct.value) > 0.01
@@ -78,16 +90,25 @@ const verdictHeading = computed(() => {
 
 const verdictDescription = computed(() => {
   if (isFailed.value) return 'One or more pass criteria were breached during the concurrency run. Review errors and latency below.'
-  if (isWarning.value) return `All pass criteria were met at ${testedUsers.value} concurrent users. Naming-series lock waits on Sales Order are rising and should be reviewed before go-live.`
+  if (isWarning.value) return `Pass criteria evaluated at ${testedUsers.value} concurrent users. One or more thresholds reached caution level.`
   return `All pass criteria were met at ${testedUsers.value} concurrent users with zero critical database lock waits.`
 })
 
-const requestRows = computed(() => [
-  { method: 'GET', name: 'Login check', samples: '6,470', p50: 22, p95: 48, p99: 71, errors: 0, isNearLimit: false },
-  { method: 'GET', name: 'Get customer', samples: '6,470', p50: 41, p95: 96, p99: 140, errors: 0, isNearLimit: false },
-  { method: 'POST', name: 'Create Sales Order', samples: '6,468', p50: 386, p95: 892, p99: '1,310', errors: 9, isNearLimit: true },
-  { method: 'POST', name: 'Submit Sales Order', samples: '6,466', p50: 302, p95: 744, p99: '1,120', errors: 2, isNearLimit: false },
-])
+const requestRows = computed(() => {
+  if (report.value?.aggregate_report && report.value.aggregate_report.length) {
+    return report.value.aggregate_report.map(r => ({
+      method: r.method || (r.label && r.label.toUpperCase().includes('GET') ? 'GET' : 'POST'),
+      name: r.label,
+      samples: Number(r.samples).toLocaleString(),
+      p50: Math.round(r.median_ms || r.average_ms || 0),
+      p95: Math.round(r.p95_ms || 0),
+      p99: Math.round(r.p99_ms || 0),
+      errors: Math.round((r.samples || 0) * ((r.error_pct || 0) / 100.0)),
+      isNearLimit: (r.p95_ms || 0) > 800
+    }))
+  }
+  return []
+})
 
 onMounted(() => {
   fetchReportData()
@@ -292,7 +313,7 @@ onMounted(() => {
             <th class="r">Errors</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody v-if="requestRows.length">
           <tr v-for="row in requestRows" :key="row.name">
             <td>
               <span class="method" :class="row.method === 'POST' ? 'm-post' : 'm-get'">
@@ -307,6 +328,13 @@ onMounted(() => {
             <td class="num r">{{ row.errors }}</td>
           </tr>
         </tbody>
+        <tbody v-else>
+          <tr>
+            <td colspan="6" style="text-align: center; color: var(--muted); padding: 32px;">
+              No request samples recorded for this run.
+            </td>
+          </tr>
+        </tbody>
       </table>
     </section>
 
@@ -317,75 +345,61 @@ onMounted(() => {
           <h2>Database findings</h2>
           <p>From MariaDB slow log and lock monitor during the run.</p>
         </div>
-        <div class="summary">
+        <div class="summary" v-if="report?.slow_queries && report.slow_queries.length">
           <span class="badge badge-amber">
-            <span class="bdot"></span>1 warning
+            <span class="bdot"></span>{{ report.slow_queries.filter(q => q.severity === 'CRITICAL').length }} critical
           </span>
           <span class="badge badge-gray">
-            <span class="bdot"></span>1 suggestion
+            <span class="bdot"></span>{{ report.slow_queries.filter(q => q.severity !== 'CRITICAL').length }} recommendations
           </span>
         </div>
       </div>
 
-      <!-- Finding 1: tabSeries lock waits -->
-      <div class="finding">
-        <div class="f-head">
-          <span class="f-icon amber">
-            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 4 2.5 20h19z"/>
-              <path d="M12 10v4"/>
-              <path d="M12 17h.01"/>
-            </svg>
-          </span>
-          <div class="f-title">
-            <h3>Lock waits on <span class="mono">tabSeries</span> while naming Sales Orders</h3>
-            <p>214 waits, longest 1.8 s, all on series <span class="mono">SAL-ORD-.YYYY.-</span>. Every new Sales Order takes the same row lock, so waits grow with users.</p>
+      <div v-if="report?.slow_queries && report.slow_queries.length">
+        <div v-for="q in report.slow_queries" :key="q.id" class="finding">
+          <div class="f-head">
+            <span class="f-icon" :class="q.severity === 'CRITICAL' ? 'amber' : 'gray'">
+              <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path v-if="q.severity === 'CRITICAL'" d="M12 4 2.5 20h19zM12 10v4M12 17h.01"/>
+                <circle v-else cx="12" cy="12" r="9"/>
+              </svg>
+            </span>
+            <div class="f-title">
+              <h3>{{ q.title }}</h3>
+              <p>{{ q.root_cause }} · {{ q.concurrency_impact }}</p>
+            </div>
           </div>
-        </div>
-        <div class="f-body">
-          <div class="f-col">
-            <div class="f-label">Suggested fix</div>
-            <p>Use a separate naming series per branch or per user group, or switch to <span class="mono">hash</span> naming for orders created through the API.</p>
+          <div class="f-body">
+            <div class="f-col">
+              <div class="f-label">Recommended Optimization</div>
+              <p>{{ q.estimated_speedup }} with recommended index.</p>
+            </div>
+            <div class="f-col">
+              <div class="f-label">Observed Execution Duration</div>
+              <p>{{ q.duration_ms }} ms ({{ q.severity }})</p>
+            </div>
           </div>
-          <div class="f-col">
-            <div class="f-label">Impact at 250 users (projected)</div>
-            <p>Longest wait ≈ 4.5 s — above the 2 s limit.</p>
+          <div v-if="q.recommended_index" class="code">
+            <span>{{ q.recommended_index }}</span>
+            <button
+              type="button"
+              class="icon-btn dark"
+              title="Copy SQL"
+              @click="copyToClipboard(q.recommended_index, q.id)"
+            >
+              <svg v-if="copiedIndexId === q.id" class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+              <svg v-else class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="8" y="8" width="12" height="12" rx="1.5"/>
+                <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>
+              </svg>
+            </button>
           </div>
         </div>
       </div>
-
-      <!-- Finding 2: Filesort on Sales Order customer filter -->
-      <div class="finding">
-        <div class="f-head">
-          <span class="f-icon gray">
-            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9"/>
-              <path d="M12 11v5"/>
-              <path d="M12 8h.01"/>
-            </svg>
-          </span>
-          <div class="f-title">
-            <h3>Sales Order list filtered by customer uses filesort</h3>
-            <p>Ran 1,940 times, p95 310 ms. Adding a composite index removes the sort.</p>
-          </div>
-        </div>
-        <div class="code">
-          <span>ALTER TABLE `tabSales Order` ADD INDEX `idx_customer_docstatus_delivery` (`customer`, `docstatus`, `delivery_date`);</span>
-          <button
-            type="button"
-            class="icon-btn dark"
-            title="Copy SQL"
-            @click="copyToClipboard('ALTER TABLE `tabSales Order` ADD INDEX `idx_customer_docstatus_delivery` (`customer`, `docstatus`, `delivery_date`);', 'sql1')"
-          >
-            <svg v-if="copiedIndexId === 'sql1'" class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5"/>
-            </svg>
-            <svg v-else class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="8" y="8" width="12" height="12" rx="1.5"/>
-              <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>
-            </svg>
-          </button>
-        </div>
+      <div v-else style="padding: 24px; text-align: center; color: var(--muted);">
+        No database lock contention or slow queries recorded during this run.
       </div>
     </section>
 

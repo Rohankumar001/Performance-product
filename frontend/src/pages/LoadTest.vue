@@ -952,7 +952,7 @@ onUnmounted(() => {
               <span class="bdot"></span>
               {{ isRunning ? 'Test running' : 'Execution completed' }}
             </span>
-            <span class="mono small muted">Run ID: {{ activeRunId || 'simulated' }}</span>
+            <span class="mono small muted">Run ID: {{ activeRunId || '—' }}</span>
             <span class="mono small muted">Target: {{ siteDomain }}</span>
           </div>
 
