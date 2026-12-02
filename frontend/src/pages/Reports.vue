@@ -155,15 +155,15 @@ onMounted(() => {
     <!-- Verdict Strip -->
     <section class="verdict" :class="verdictType">
       <div class="v-icon">
-        <svg v-if="verdictType === 'green'" class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg v-if="verdictType === 'green'" class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M20 6 9 17l-5-5"/>
         </svg>
-        <svg v-else-if="verdictType === 'amber'" class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg v-else-if="verdictType === 'amber'" class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 4 2.5 20h19z"/>
           <path d="M12 10v4"/>
           <path d="M12 17h.01"/>
         </svg>
-        <svg v-else class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg v-else class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"/>
           <path d="m15 9-6 6M9 9l6 6"/>
         </svg>
@@ -174,38 +174,47 @@ onMounted(() => {
       </div>
       <div class="criteria">
         <div>
-          <span class="c-ok">
-            <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5"/>
-            </svg>
+          <span class="criteria-label">
+            <span class="c-ok">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </span>
+            p95 response
           </span>
-          p95 {{ p95ms }} ms <span class="muted">/ 1,000</span>
+          <span>{{ p95ms }} ms <span class="muted">/ 1,000 ms</span></span>
         </div>
         <div>
-          <span class="c-ok">
-            <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5"/>
-            </svg>
+          <span class="criteria-label">
+            <span class="c-ok">
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </span>
+            Error rate
           </span>
-          Errors {{ errorPct }}% <span class="muted">/ 1%</span>
+          <span>{{ errorPct }}% <span class="muted">/ 1%</span></span>
         </div>
         <div>
-          <span :class="isWarning ? 'c-warn' : 'c-ok'">
-            <svg v-if="isWarning" class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 4 2.5 20h19z"/>
-              <path d="M12 10v4"/>
-              <path d="M12 17h.01"/>
-            </svg>
-            <svg v-else class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M20 6 9 17l-5-5"/>
-            </svg>
+          <span class="criteria-label">
+            <span :class="isWarning ? 'c-warn' : 'c-ok'">
+              <svg v-if="isWarning" class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 4 2.5 20h19z"/>
+                <path d="M12 10v4"/>
+                <path d="M12 17h.01"/>
+              </svg>
+              <svg v-else class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </span>
+            Lock wait
           </span>
-          Lock wait 1.8 s <span class="muted">/ 2 s</span>
+          <span>1.8 s <span class="muted">/ 2 s</span></span>
         </div>
       </div>
     </section>
 
-    <!-- KPI Row: 4 cells, baseline-aligned -->
+    <!-- KPI Row: 4 equal cards -->
     <div class="kpis">
       <div class="kpi">
         <div class="k-label">p95 response time</div>
@@ -263,7 +272,7 @@ onMounted(() => {
       <!-- Response Time Line Chart -->
       <section class="card">
         <div class="card-head row">
-          <h2>Response time</h2>
+          <h2>Response time (ms)</h2>
           <span class="legend">
             <span><i class="lg l1"></i>p95</span>
             <span><i class="lg l2"></i>p50</span>
@@ -301,15 +310,16 @@ onMounted(() => {
     <section class="card">
       <div class="card-head">
         <h2>Results by request</h2>
+        <p>Times are in milliseconds.</p>
       </div>
       <table class="table">
         <thead>
           <tr>
             <th>Request</th>
             <th class="r">Samples</th>
-            <th class="r">p50 (ms)</th>
-            <th class="r">p95 (ms)</th>
-            <th class="r">p99 (ms)</th>
+            <th class="r">p50</th>
+            <th class="r">p95</th>
+            <th class="r">p99</th>
             <th class="r">Errors</th>
           </tr>
         </thead>
@@ -330,7 +340,7 @@ onMounted(() => {
         </tbody>
         <tbody v-else>
           <tr>
-            <td colspan="6" style="text-align: center; color: var(--muted); padding: 32px;">
+            <td colspan="6" style="text-align: center; color: var(--text-3); padding: 32px;">
               No request samples recorded for this run.
             </td>
           </tr>
@@ -343,14 +353,14 @@ onMounted(() => {
       <div class="card-head row">
         <div>
           <h2>Database findings</h2>
-          <p>From MariaDB slow log and lock monitor during the run.</p>
+          <p>From the MariaDB slow log and lock monitor during the run.</p>
         </div>
         <div class="summary" v-if="report?.slow_queries && report.slow_queries.length">
-          <span class="badge badge-amber">
-            <span class="bdot"></span>{{ report.slow_queries.filter(q => q.severity === 'CRITICAL').length }} critical
+          <span v-if="report.slow_queries.filter(q => q.severity === 'CRITICAL').length" class="badge badge-amber">
+            {{ report.slow_queries.filter(q => q.severity === 'CRITICAL').length }} critical
           </span>
           <span class="badge badge-gray">
-            <span class="bdot"></span>{{ report.slow_queries.filter(q => q.severity !== 'CRITICAL').length }} recommendations
+            {{ report.slow_queries.filter(q => q.severity !== 'CRITICAL').length }} recommendation{{ report.slow_queries.filter(q => q.severity !== 'CRITICAL').length === 1 ? '' : 's' }}
           </span>
         </div>
       </div>
@@ -383,29 +393,23 @@ onMounted(() => {
             <span>{{ q.recommended_index }}</span>
             <button
               type="button"
-              class="icon-btn dark"
+              class="copy-btn"
               title="Copy SQL"
               @click="copyToClipboard(q.recommended_index, q.id)"
             >
-              <svg v-if="copiedIndexId === q.id" class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 6 9 17l-5-5"/>
-              </svg>
-              <svg v-else class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="8" y="8" width="12" height="12" rx="1.5"/>
-                <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>
-              </svg>
+              {{ copiedIndexId === q.id ? 'Copied' : 'Copy' }}
             </button>
           </div>
         </div>
       </div>
-      <div v-else style="padding: 24px; text-align: center; color: var(--muted);">
+      <div v-else style="padding: 24px; text-align: center; color: var(--text-3);">
         No database lock contention or slow queries recorded during this run.
       </div>
     </section>
 
     <!-- Fineprint -->
     <p class="fineprint">
-      Results reflect this staging site and load profile only. Re-run on production-sized data before go-live sign-off.
+      Results reflect this test site and load profile only. Re-run on production-sized data before go-live sign-off.
     </p>
   </div>
 </template>

@@ -127,11 +127,11 @@ function goToConnections() {
 
 <template>
   <div class="app">
-    <!-- App Sidebar: 248px -->
+    <!-- App Sidebar: 240px -->
     <aside class="sidebar">
       <div class="brand">
         <div class="logo">
-          <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <path d="M7 5v14l11-7z"/>
           </svg>
         </div>
@@ -139,81 +139,64 @@ function goToConnections() {
       </div>
 
       <button class="site-switch" @click="goToConnections" title="Switch active target site">
-        <span class="dot" :class="isConnected ? 'dot-green' : 'dot-gray'"></span>
         <span class="site-text">
           <span class="mono">{{ siteDomain }}</span>
           <span class="site-env">{{ activeEnv }} · {{ frappeVersion }}</span>
         </span>
-        <ChevronDown :size="14" class="muted" />
+        <svg class="ic muted" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m7 15 5 5 5-5"/>
+          <path d="m7 9 5-5 5 5"/>
+        </svg>
       </button>
 
       <div class="nav-label">Go-live check · Run #{{ runNumber }}</div>
       <nav class="steps">
         <RouterLink to="/connections" class="step" :class="stepClass(1)">
-          <Server :size="16" class="step-icon" />
-          <span class="step-title">Connect site</span>
-          <span class="step-status">
-            <span v-if="isStepMarkDone(1)" class="badge-done" title="Completed">
-              <Check :size="11" />
-            </span>
-            <span v-else-if="isStepCurrent(1)" class="badge-cur">1</span>
-            <span v-else class="badge-num">1</span>
+          <span class="step-mark">
+            <Check v-if="isStepMarkDone(1)" :size="11" />
+            <span v-else>1</span>
           </span>
+          <span class="step-title">Connect site</span>
         </RouterLink>
 
         <RouterLink to="/prerequisites" class="step" :class="stepClass(2)">
-          <Database :size="16" class="step-icon" />
-          <span class="step-title">Prepare test data</span>
-          <span class="step-status">
-            <span v-if="isStepMarkDone(2)" class="badge-done" title="Completed">
-              <Check :size="11" />
-            </span>
-            <span v-else-if="isStepCurrent(2)" class="badge-cur">2</span>
-            <span v-else class="badge-num">2</span>
+          <span class="step-mark">
+            <Check v-if="isStepMarkDone(2)" :size="11" />
+            <span v-else>2</span>
           </span>
+          <span class="step-title">Prepare test data</span>
         </RouterLink>
 
         <RouterLink to="/load-test" class="step" :class="stepClass(3)">
-          <Activity :size="16" class="step-icon" />
-          <span class="step-title">Configure load test</span>
-          <span class="step-status">
-            <span v-if="isStepMarkDone(3)" class="badge-done" title="Completed">
-              <Check :size="11" />
-            </span>
-            <span v-else-if="isStepCurrent(3)" class="badge-cur">3</span>
-            <span v-else class="badge-num">3</span>
+          <span class="step-mark">
+            <Check v-if="isStepMarkDone(3)" :size="11" />
+            <span v-else>3</span>
           </span>
+          <span class="step-title">Configure load test</span>
         </RouterLink>
 
         <RouterLink to="/reports" class="step" :class="stepClass(4)">
-          <FileCheck2 :size="16" class="step-icon" />
-          <span class="step-title">Go-live report</span>
-          <span class="step-status">
-            <span v-if="isStepMarkDone(4)" class="badge-done" title="Completed">
-              <Check :size="11" />
-            </span>
-            <span v-else-if="isStepCurrent(4)" class="badge-cur">4</span>
-            <span v-else class="badge-num">4</span>
+          <span class="step-mark">
+            <Check v-if="isStepMarkDone(4)" :size="11" />
+            <span v-else>4</span>
           </span>
+          <span class="step-title">Go-live report</span>
         </RouterLink>
       </nav>
 
       <div class="nav-label">Workspace</div>
       <nav class="nav">
-        <RouterLink to="/reports" :class="{ active: route.path === '/reports' }">
-          <History :size="16" class="nav-icon" />
+        <RouterLink to="/reports">
           <span>Test runs</span>
           <span class="count">{{ runsCount }}</span>
         </RouterLink>
 
-        <RouterLink to="/load-test" :class="{ active: route.path === '/load-test' }">
-          <Bookmark :size="16" class="nav-icon" />
+        <RouterLink to="/load-test">
           <span>Saved plans</span>
           <span class="count">{{ plansCount }}</span>
         </RouterLink>
 
-        <RouterLink to="/connections" :class="{ active: route.path === '/connections' }">
-          <Globe :size="16" class="nav-icon" />
+        <RouterLink to="/connections">
           <span>Sites</span>
           <span class="count">{{ sitesCount }}</span>
         </RouterLink>
@@ -222,17 +205,13 @@ function goToConnections() {
       <div class="sidebar-foot">
         <nav class="nav">
           <RouterLink to="/connections">
-            <SlidersHorizontal :size="16" class="nav-icon" />
             <span>Settings</span>
           </RouterLink>
           <a href="https://github.com/frappe/perfproof" target="_blank" rel="noopener">
-            <BookOpen :size="16" class="nav-icon" />
             <span>Documentation</span>
-            <ExternalLink :size="12" class="muted" style="margin-left: auto;" />
           </a>
         </nav>
         <div class="user">
-          <div class="avatar">{{ userInitials }}</div>
           <div>
             <div class="u-name">{{ userName }}</div>
             <div class="u-role">{{ userRole }}</div>

@@ -252,272 +252,271 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page">
-    <!-- Page Header -->
-    <div class="page-head">
-      <div>
-        <h1>Prepare test data</h1>
-        <p>Check the site has the users and master data the scenario needs, then create anything missing.</p>
-      </div>
-      <div class="head-actions" style="position: relative;">
-        <button
-          type="button"
-          class="btn btn-secondary"
-          :disabled="isChecking"
-          @click="runChecks"
-        >
-          <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 12a8 8 0 1 1-2.34-5.66"/>
-            <path d="M20 4v5h-5"/>
-          </svg>
-          {{ isChecking ? 'Checking...' : 'Re-run checks' }}
-        </button>
-
-        <button
-          type="button"
-          class="icon-btn bordered"
-          title="More options"
-          @click="showOverflowMenu = !showOverflowMenu"
-        >
-          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="5" cy="12" r="1"/>
-            <circle cx="12" cy="12" r="1"/>
-            <circle cx="19" cy="12" r="1"/>
-          </svg>
-        </button>
-
-        <!-- Overflow Dropdown Menu -->
-        <div
-          v-if="showOverflowMenu"
-          style="position: absolute; right: 0; top: 40px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); z-index: 30; min-width: 180px; padding: 4px;"
-        >
+  <div class="page-shell">
+    <div class="page">
+      <!-- Page Header -->
+      <div class="page-head">
+        <div>
+          <h1>Prepare test data</h1>
+          <p>Check the site has the users and master data your scenario needs.</p>
+        </div>
+        <div class="head-actions" style="position: relative;">
           <button
             type="button"
-            class="btn btn-ghost btn-sm w100"
-            style="justify-content: flex-start; color: var(--red);"
-            @click="handleRemoveTestData"
+            class="btn btn-secondary"
+            :disabled="isChecking"
+            @click="runChecks"
           >
-            <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px;">
-              <path d="M4 7h16"/>
-              <path d="M10 11v6M14 11v6"/>
-              <path d="M6 7l1 13h10l1-13"/>
-              <path d="M9 7V4h6v3"/>
+            <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 12a8 8 0 1 1-2.34-5.66"/>
+              <path d="M20 4v5h-5"/>
             </svg>
-            Remove test data
+            {{ isChecking ? 'Checking...' : 'Re-run checks' }}
           </button>
+
+          <button
+            type="button"
+            class="icon-btn bordered"
+            title="More options"
+            @click="showOverflowMenu = !showOverflowMenu"
+          >
+            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="5" cy="12" r="1"/>
+              <circle cx="12" cy="12" r="1"/>
+              <circle cx="19" cy="12" r="1"/>
+            </svg>
+          </button>
+
+          <!-- Overflow Dropdown Menu -->
+          <div
+            v-if="showOverflowMenu"
+            style="position: absolute; right: 0; top: 40px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); z-index: 30; min-width: 190px; padding: 6px;"
+          >
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm w100"
+              style="justify-content: flex-start; color: var(--red);"
+              @click="handleRemoveTestData"
+            >
+              <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 6px;">
+                <path d="M4 7h16"/>
+                <path d="M10 11v6M14 11v6"/>
+                <path d="M6 7l1 13h10l1-13"/>
+                <path d="M9 7V4h6v3"/>
+              </svg>
+              Remove test data
+            </button>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- Workload Card -->
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2>Workload</h2>
-          <p>How much load you plan to run. Requirements below update from this.</p>
+      <!-- 1. Choose your workload Card -->
+      <section class="card">
+        <div class="card-head row">
+          <div class="card-title-row">
+            <span class="sec-num">1</span>
+            <div>
+              <h2>Choose your workload</h2>
+              <p>The checks below update when you change these values.</p>
+            </div>
+          </div>
+          <a class="link" @click="showPromptModal = true">Describe in words instead</a>
         </div>
-      </div>
-      <div class="card-body">
-        <div class="wl-grid">
-          <!-- Scenario Select -->
-          <div class="field">
-            <label>Scenario</label>
-            <div class="input select">
-              <select v-model="selectedScenario" @change="onScenarioChange">
-                <option v-for="sc in scenarioOptions" :key="sc.value" :value="sc.value">
-                  {{ sc.label }}
-                </option>
-              </select>
-              <svg class="ic muted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m6 9 6 6 6-6"/>
-              </svg>
+        <div class="card-body">
+          <div class="wl-grid-2x2">
+            <!-- Scenario Select -->
+            <div class="field">
+              <label>Scenario</label>
+              <div class="input select">
+                <select v-model="selectedScenario" @change="onScenarioChange">
+                  <option v-for="sc in scenarioOptions" :key="sc.value" :value="sc.value">
+                    {{ sc.label }}
+                  </option>
+                </select>
+                <svg class="ic muted" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+              </div>
+              <div class="help">{{ currentScenarioHelp }}</div>
             </div>
-            <div class="help">{{ currentScenarioHelp }}</div>
+
+            <!-- Virtual Users Segmented -->
+            <div class="field">
+              <label>Virtual users (people using the site at once)</label>
+              <div class="seg seg-sm">
+                <span
+                  v-for="u in userPresets"
+                  :key="u"
+                  class="seg-item"
+                  :class="{ on: targetUsers === u }"
+                  @click="selectUsers(u)"
+                >
+                  {{ u }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Customers Segmented -->
+            <div class="field">
+              <label>Customers</label>
+              <div class="seg seg-sm">
+                <span
+                  v-for="c in customerPresets"
+                  :key="c"
+                  class="seg-item"
+                  :class="{ on: targetCustomers === c }"
+                  @click="selectCustomers(c)"
+                >
+                  {{ c }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Items Segmented -->
+            <div class="field">
+              <label>Items</label>
+              <div class="seg seg-sm">
+                <span
+                  v-for="it in itemPresets"
+                  :key="it"
+                  class="seg-item"
+                  :class="{ on: targetItems === it }"
+                  @click="selectItems(it)"
+                >
+                  {{ it }}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <!-- Virtual Users Segmented -->
-          <div class="field">
-            <label>Virtual users</label>
-            <div class="seg seg-sm">
-              <span
-                v-for="u in userPresets"
-                :key="u"
-                class="seg-item"
-                :class="{ on: targetUsers === u }"
-                @click="selectUsers(u)"
-              >
-                {{ u }}
-              </span>
-            </div>
-          </div>
+          <div class="divider"></div>
 
-          <!-- Customers Segmented -->
-          <div class="field">
-            <label>Customers</label>
-            <div class="seg seg-sm">
-              <span
-                v-for="c in customerPresets"
-                :key="c"
-                class="seg-item"
-                :class="{ on: targetCustomers === c }"
-                @click="selectCustomers(c)"
-              >
-                {{ c }}
+          <div class="inline-row">
+            <label class="chk" @click.prevent="requireAddress = !requireAddress; runChecks()">
+              <span class="checkbox" :class="{ on: requireAddress }">
+                <svg v-if="requireAddress" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 6 9 17l-5-5"/>
+                </svg>
               </span>
-            </div>
-          </div>
+              Create a billing address for each customer
+            </label>
 
-          <!-- Items Segmented -->
-          <div class="field">
-            <label>Items</label>
-            <div class="seg seg-sm">
-              <span
-                v-for="it in itemPresets"
-                :key="it"
-                class="seg-item"
-                :class="{ on: targetItems === it }"
-                @click="selectItems(it)"
-              >
-                {{ it }}
+            <label class="chk" @click.prevent="requirePhone = !requirePhone; runChecks()">
+              <span class="checkbox" :class="{ on: requirePhone }">
+                <svg v-if="requirePhone" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 6 9 17l-5-5"/>
+                </svg>
               </span>
-            </div>
+              Add a mobile number for each customer
+            </label>
           </div>
         </div>
+      </section>
 
-        <div class="divider"></div>
-
-        <div class="inline-row">
-          <label class="chk" @click.prevent="requireAddress = !requireAddress; runChecks()">
-            <span class="checkbox" :class="{ on: requireAddress }">
-              <svg v-if="requireAddress" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 6 9 17l-5-5"/>
-              </svg>
+      <!-- 2. Check readiness Table Card -->
+      <section class="card">
+        <div class="card-head row">
+          <div class="card-title-row">
+            <span class="sec-num">2</span>
+            <div>
+              <h2>Check readiness</h2>
+              <p>Last checked {{ lastCheckedText }}</p>
+            </div>
+          </div>
+          <div class="summary">
+            <span class="badge badge-green">
+              {{ readyCount }} ready
             </span>
-            Create billing address for each customer
-          </label>
-
-          <label class="chk" @click.prevent="requirePhone = !requirePhone; runChecks()">
-            <span class="checkbox" :class="{ on: requirePhone }">
-              <svg v-if="requirePhone" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 6 9 17l-5-5"/>
-              </svg>
+            <span v-if="missingCount > 0" class="badge badge-amber">
+              {{ missingCount }} needs attention
             </span>
-            Add a mobile number for each customer
-          </label>
-
-          <a class="link push" @click="showPromptModal = true">Describe in words instead</a>
+          </div>
         </div>
+
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Requirement</th>
+              <th class="r w90">Required</th>
+              <th class="r w90">Found</th>
+              <th class="w140">Status</th>
+              <th class="r w160"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in tableRows" :key="row.id">
+              <td>
+                <div class="t-main">{{ row.name }}</div>
+                <div class="t-sub">{{ row.sub }}</div>
+              </td>
+              <td class="num r">{{ row.required }}</td>
+              <td class="num r">{{ row.found }}</td>
+              <td>
+                <span v-if="row.status === 'ready'" class="badge badge-green">
+                  <span class="bdot"></span>Ready
+                </span>
+                <span v-else class="badge badge-amber">
+                  <span class="bdot"></span>{{ row.deficit > 0 ? `${row.deficit} missing` : 'Needs attention' }}
+                </span>
+              </td>
+              <td class="r">
+                <button
+                  v-if="row.actionLabel"
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  :disabled="isProvisioning"
+                  @click="handleActionClick(row)"
+                >
+                  {{ row.actionLabel }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Info Note -->
+      <div class="note">
+        <span>
+          Test records are tagged <span class="mono">perfproof_run=24</span>. To delete them after the run, open <b>··· → Remove test data.</b>
+        </span>
       </div>
-    </section>
-
-    <!-- Readiness Checks Table Card -->
-    <section class="card">
-      <div class="card-head row">
-        <div>
-          <h2>Readiness checks</h2>
-          <p>Last checked {{ lastCheckedText }}</p>
-        </div>
-        <div class="summary">
-          <span class="badge badge-green">
-            <span class="bdot"></span>{{ readyCount }} ready
-          </span>
-          <span v-if="missingCount > 0" class="badge badge-amber">
-            <span class="bdot"></span>{{ missingCount }} needs attention
-          </span>
-        </div>
-      </div>
-
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Requirement</th>
-            <th class="r w90">Required</th>
-            <th class="r w90">Found</th>
-            <th class="w140">Status</th>
-            <th class="r w160"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in tableRows" :key="row.id">
-            <td>
-              <div class="t-main">{{ row.name }}</div>
-              <div class="t-sub">{{ row.sub }}</div>
-            </td>
-            <td class="num r">{{ row.required }}</td>
-            <td class="num r">{{ row.found }}</td>
-            <td>
-              <span v-if="row.status === 'ready'" class="badge badge-green">
-                <span class="bdot"></span>Ready
-              </span>
-              <span v-else class="badge badge-amber">
-                <span class="bdot"></span>{{ row.deficit > 0 ? `${row.deficit} missing` : 'Needs attention' }}
-              </span>
-            </td>
-            <td class="r">
-              <button
-                v-if="row.actionLabel"
-                type="button"
-                class="btn btn-secondary btn-sm"
-                :disabled="isProvisioning"
-                @click="handleActionClick(row)"
-              >
-                {{ row.actionLabel }}
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
-
-    <!-- Info Note -->
-    <div class="note">
-      <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="9"/>
-        <path d="M12 11v5"/>
-        <path d="M12 8h.01"/>
-      </svg>
-      <span>
-        Test records are tagged <span class="mono">perfproof_run=24</span> and can be removed from <b>More → Remove test data</b> after the run.
-      </span>
     </div>
 
     <!-- Sticky Footer Bar: Step 2 of 4 -->
     <footer class="footbar">
-      <div class="foot-left">
-        <span class="muted">Step 2 of 4</span>
-        <span v-if="missingCount > 0" class="foot-warn">
-          <svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 4 2.5 20h19z"/>
-            <path d="M12 10v4"/>
-            <path d="M12 17h.01"/>
-          </svg>
-          {{ missingCount }} check{{ missingCount > 1 ? 's need' : ' needs' }} attention
-        </span>
-      </div>
-      <div class="foot-right">
-        <button
-          type="button"
-          class="btn btn-secondary"
-          @click="router.push('/connections')"
-        >
-          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M19 12H5"/>
-            <path d="m11 6-6 6 6 6"/>
-          </svg>
-          Back
-        </button>
-        <button
-          type="button"
-          class="btn btn-primary"
-          :disabled="isProvisioning"
-          @click="continueToLoadTest"
-        >
-          Continue to load test
-          <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M5 12h14"/>
-            <path d="m13 6 6 6-6 6"/>
-          </svg>
-        </button>
+      <div class="footbar-inner">
+        <div class="foot-left">
+          <span class="muted">Step 2 of 4</span>
+          <span v-if="missingCount > 0" class="foot-warn">
+            {{ missingCount }} check{{ missingCount > 1 ? 's need' : ' needs' }} attention
+          </span>
+        </div>
+        <div class="foot-right">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            @click="router.push('/connections')"
+          >
+            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 12H5"/>
+              <path d="m11 6-6 6 6 6"/>
+            </svg>
+            Back
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            :disabled="isProvisioning"
+            @click="continueToLoadTest"
+          >
+            Continue to load test
+            <svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14"/>
+              <path d="m13 6 6 6-6 6"/>
+            </svg>
+          </button>
+        </div>
       </div>
     </footer>
 
