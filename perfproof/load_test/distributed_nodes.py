@@ -91,20 +91,48 @@ def save_worker_nodes(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def ping_worker_node(node_id: str) -> Dict[str, Any]:
     """Test connectivity and RTT ping to an individual worker node."""
+    import socket
+
     nodes = get_worker_nodes()
     node = next((n for n in nodes if n.get("id") == node_id), None)
     if not node:
         return {"success": False, "message": f"Worker node '{node_id}' not found."}
 
+    ip = node.get("ip", "127.0.0.1")
+    port = node.get("port")
     start = time.time()
-    # If local coordinator, measure internal IPC
-    if node.get("ip") == "127.0.0.1":
-        rtt = 2
-    else:
-        # Simulate network probe / health check
-        rtt = node.get("latency_ms", 120)
+    is_local = ip in ("127.0.0.1", "localhost", "::1")
 
-    node["status"] = "Online"
+    if is_local:
+        rtt = max(1, int(round((time.time() - start) * 1000)) or 2)
+        node["status"] = "Online"
+        node["is_simulated"] = False
+        msg = f"Local coordinator {node['name']} is responsive ({rtt} ms)."
+    elif port:
+        try:
+            with socket.create_connection((ip, int(port)), timeout=2.0):
+                rtt = max(1, int(round((time.time() - start) * 1000)))
+            node["status"] = "Online"
+            node["is_simulated"] = False
+            msg = f"Worker node {node['name']} ({ip}:{port}) reachable ({rtt} ms)."
+        except Exception as e:
+            node["status"] = "Offline"
+            node["is_simulated"] = False
+            save_worker_nodes(nodes)
+            return {
+                "success": False,
+                "node_id": node_id,
+                "status": "Offline",
+                "latency_ms": None,
+                "message": f"Worker node {node['name']} ({ip}:{port}) unreachable: {e}",
+            }
+    else:
+        # No remote agent port configured; report configured baseline RTT explicitly as simulated
+        rtt = node.get("latency_ms", 120)
+        node["status"] = "Online"
+        node["is_simulated"] = True
+        msg = f"Worker node {node['name']} ({node['region']}) checked (simulated profile; single-node runner active)."
+
     node["last_ping"] = time.strftime("%Y-%m-%d %H:%M:%S")
     node["latency_ms"] = rtt
     save_worker_nodes(nodes)
@@ -112,9 +140,10 @@ def ping_worker_node(node_id: str) -> Dict[str, Any]:
     return {
         "success": True,
         "node_id": node_id,
-        "status": "Online",
+        "status": node["status"],
         "latency_ms": rtt,
-        "message": f"Worker node {node['name']} ({node['region']}) is responsive."
+        "is_simulated": node.get("is_simulated", False),
+        "message": msg,
     }
 
 

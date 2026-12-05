@@ -3,6 +3,10 @@ import { ref, onMounted } from 'vue'
 import { api } from '@/api'
 
 const saving = ref(false)
+const saveMessage = ref('')
+const errorMessage = ref('')
+const environment = ref({ site: 'pp.localhost', mode: 'stage', frappe_version: '', python_version: '' })
+
 const settings = ref({
   ai_provider: 'Anthropic',
   ai_base_url: '',
@@ -18,21 +22,29 @@ const settings = ref({
 })
 
 async function loadSettings() {
+  errorMessage.value = ''
   try {
     const data = await api.getSettings()
-    if (data) Object.assign(settings.value, data)
+    if (data && data.settings) {
+      Object.assign(settings.value, data.settings)
+      if (data.environment) environment.value = data.environment
+    } else if (data) {
+      Object.assign(settings.value, data)
+    }
   } catch (err) {
-    console.error(err)
+    errorMessage.value = err.message || 'Unable to load settings.'
   }
 }
 
 async function handleSave() {
+  saveMessage.value = ''
+  errorMessage.value = ''
   try {
     saving.value = true
     await api.saveSettings(settings.value)
-    alert('Settings saved securely.')
+    saveMessage.value = 'Settings saved.'
   } catch (err) {
-    alert(err.message)
+    errorMessage.value = err.message || 'Failed to save settings.'
   } finally {
     saving.value = false
   }
@@ -42,108 +54,148 @@ onMounted(loadSettings)
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-head">
-      <div>
-        <h1>PerfProof Settings & Safety Limits</h1>
-        <p class="muted small" style="margin-top: 4px;">Configure AI providers, SLA thresholds, and production safeguard blocklists</p>
+  <div class="page-shell">
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <h1>Settings</h1>
+          <p>Configure AI test plan providers, SLA thresholds, and production safety blocklists.</p>
+        </div>
+        <div class="head-actions">
+          <span v-if="environment.site" class="badge badge-gray">
+            <span class="bdot"></span>
+            <span class="mono">{{ environment.site }}</span>
+          </span>
+        </div>
       </div>
-      <div>
-        <button class="btn btn-primary" :disabled="saving" @click="handleSave">
-          {{ saving ? 'Saving...' : 'Save Settings' }}
-        </button>
-      </div>
+
+      <!-- AI Configuration -->
+      <section class="card">
+        <div class="card-head">
+          <h2>AI provider &amp; model</h2>
+          <p>Optional external LLM configuration for natural-language scenario synthesis.</p>
+        </div>
+        <div class="card-body">
+          <div class="form-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+            <div class="field">
+              <label>Provider</label>
+              <div class="input select">
+                <select v-model="settings.ai_provider">
+                  <option value="Anthropic">Anthropic (Claude)</option>
+                  <option value="OpenAI-compatible">OpenAI-compatible / vLLM / Ollama</option>
+                  <option value="Self-hosted">Self-hosted Local LLM</option>
+                </select>
+                <svg class="ic muted" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Model name</label>
+              <div class="input mono">
+                <input v-model="settings.ai_model" type="text" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label>API key</label>
+              <div class="input mono">
+                <input v-model="settings.ai_api_key" type="password" placeholder="••••••••••••••••" />
+              </div>
+            </div>
+          </div>
+
+          <div v-if="settings.ai_provider !== 'Anthropic'" class="field" style="margin-top: 16px;">
+            <label>Base URL (Ollama / vLLM / OpenAI)</label>
+            <div class="input mono">
+              <input v-model="settings.ai_base_url" type="text" placeholder="http://localhost:11434/v1" />
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <label class="chk" @click.prevent="settings.send_code_to_ai = settings.send_code_to_ai ? 0 : 1">
+            <span class="checkbox" :class="{ on: Boolean(settings.send_code_to_ai) }">
+              <svg v-if="settings.send_code_to_ai" class="ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </span>
+            <span>Allow sending masked code snippets to AI provider (otherwise built-in schema introspection is used)</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- SLAs -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Service level agreements (SLAs)</h2>
+          <p>Default latency and error-rate thresholds used when evaluating pass criteria.</p>
+        </div>
+        <div class="card-body">
+          <div class="form-grid four">
+            <div class="field">
+              <label>Read target</label>
+              <div class="input has-suffix">
+                <input v-model.number="settings.default_sla_read_ms" type="number" />
+                <span class="suffix">ms</span>
+              </div>
+            </div>
+            <div class="field">
+              <label>Write / submit target</label>
+              <div class="input has-suffix">
+                <input v-model.number="settings.default_sla_write_ms" type="number" />
+                <span class="suffix">ms</span>
+              </div>
+            </div>
+            <div class="field">
+              <label>PDF target</label>
+              <div class="input has-suffix">
+                <input v-model.number="settings.default_sla_pdf_ms" type="number" />
+                <span class="suffix">ms</span>
+              </div>
+            </div>
+            <div class="field">
+              <label>Max error rate</label>
+              <div class="input has-suffix">
+                <input v-model.number="settings.max_error_rate_pct" type="number" step="0.1" />
+                <span class="suffix">%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Production Safeguard Blocklist -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Production host safeguard blocklist</h2>
+          <p>Newline-separated hostnames. Any matching target host is hard-blocked from load testing.</p>
+        </div>
+        <div class="card-body">
+          <textarea
+            v-model="settings.production_hosts"
+            rows="4"
+            class="modal-textarea mono"
+          ></textarea>
+        </div>
+      </section>
     </div>
 
-    <!-- AI Configuration -->
-    <div class="card">
-      <h2 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 16px;">AI Provider & Model</h2>
-      <div class="grid-3" style="margin-bottom: 16px;">
-        <div>
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px;">Provider</label>
-          <select
-            v-model="settings.ai_provider"
-            style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;"
-          >
-            <option value="Anthropic">Anthropic (Claude)</option>
-            <option value="OpenAI-compatible">OpenAI-compatible / vLLM / Ollama</option>
-            <option value="Self-hosted">Self-hosted Local LLM</option>
-          </select>
+    <footer class="footbar">
+      <div class="footbar-inner">
+        <div class="foot-left">
+          <span v-if="saveMessage" class="small" style="color: var(--green);">{{ saveMessage }}</span>
+          <span v-else-if="errorMessage" class="foot-warn">{{ errorMessage }}</span>
+          <span v-else class="muted">PerfProof configuration</span>
         </div>
-
-        <div>
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px;">Model Name</label>
-          <input
-            v-model="settings.ai_model"
-            type="text"
-            style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;"
-          />
-        </div>
-
-        <div>
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px;">API Key</label>
-          <input
-            v-model="settings.ai_api_key"
-            type="password"
-            placeholder="••••••••••••••••"
-            style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;"
-          />
+        <div class="foot-right">
+          <button type="button" class="btn btn-primary" :disabled="saving" @click="handleSave">
+            {{ saving ? 'Saving...' : 'Save settings' }}
+          </button>
         </div>
       </div>
-
-      <div v-if="settings.ai_provider !== 'Anthropic'" style="margin-bottom: 16px;">
-        <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px;">Base URL (for Ollama/vLLM/OpenAI)</label>
-        <input
-          v-model="settings.ai_base_url"
-          type="text"
-          placeholder="http://localhost:11434/v1"
-          style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;"
-        />
-      </div>
-
-      <div>
-        <label style="display: flex; align-items: center; gap: 8px; font-size: 0.875rem; cursor: pointer;">
-          <input v-model="settings.send_code_to_ai" type="checkbox" :true-value="1" :false-value="0" />
-          <span>Allow sending masked code snippets to AI provider (if disabled, only rule-based templates will apply)</span>
-        </label>
-      </div>
-    </div>
-
-    <!-- SLAs -->
-    <div class="card">
-      <h2 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 16px;">Service Level Agreements (SLAs)</h2>
-      <div class="grid-4">
-        <div>
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px;">Read Target (ms)</label>
-          <input v-model="settings.default_sla_read_ms" type="number" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;" />
-        </div>
-        <div>
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px;">Write/Submit Target (ms)</label>
-          <input v-model="settings.default_sla_write_ms" type="number" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;" />
-        </div>
-        <div>
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px;">PDF Target (ms)</label>
-          <input v-model="settings.default_sla_pdf_ms" type="number" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;" />
-        </div>
-        <div>
-          <label style="display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 6px;">Max Error Rate (%)</label>
-          <input v-model="settings.max_error_rate_pct" type="number" step="0.1" style="width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px;" />
-        </div>
-      </div>
-    </div>
-
-    <!-- Production Safeguard Blocklist -->
-    <div class="card">
-      <h2 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 8px;">Production Host Safeguard Blocklist</h2>
-      <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 12px;">
-        Newline-separated list of hostnames. If the current site URL matches any of these, all tests are hard-blocked.
-      </p>
-      <textarea
-        v-model="settings.production_hosts"
-        rows="4"
-        style="width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-family: monospace; font-size: 0.85rem;"
-      ></textarea>
-    </div>
+    </footer>
   </div>
 </template>
 

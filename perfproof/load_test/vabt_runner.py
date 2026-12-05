@@ -12,6 +12,7 @@ class VABTRunner:
     def __init__(self, connection_name: str = "Local Bench (pp.localhost)"):
         self.connection_name = connection_name
         self.site_url = "http://pp.localhost:8004"
+        self.site_name = "pp.localhost"
         self.api_key = ""
         self.api_secret = ""
         self._resolve_credentials()
@@ -20,6 +21,7 @@ class VABTRunner:
         if frappe.db.exists("PerfProof Connection", self.connection_name):
             doc = frappe.get_doc("PerfProof Connection", self.connection_name)
             self.site_url = (doc.site_url or "http://pp.localhost:8004").rstrip("/")
+            self.site_name = doc.site_name or "pp.localhost"
             self.api_key = doc.api_key or ""
             self.api_secret = doc.get_password("api_secret") or ""
         else:
@@ -34,8 +36,9 @@ class VABTRunner:
         headers = {
             "Authorization": f"token {self.api_key}:{self.api_secret}",
             "Content-Type": "application/json",
-            "Host": "pp.localhost",
         }
+        if self.site_name:
+            headers["Host"] = self.site_name
 
         # Test 1: Authentication & Role Verification
         results.append(self._test_auth(headers))
@@ -198,15 +201,36 @@ class VABTRunner:
                 "details": str(e),
             }
 
+    def _resolve_test_entities(self) -> tuple[str, str, str]:
+        """Resolve real Customer, Company, and Item from DB with safe defaults."""
+        company = (
+            frappe.db.get_single_value("Global Defaults", "default_company")
+            or frappe.db.get_value("Company", {}, "name")
+            or "PerfProof Test Company"
+        )
+        customer = (
+            frappe.db.get_value("Customer", {"customer_name": ["like", "PerfProof Customer %"]}, "name")
+            or frappe.db.get_value("Customer", {}, "name")
+            or "Test Customer"
+        )
+        item = (
+            frappe.db.get_value("Item", {"item_code": ["like", "PERF-ITEM-%"], "disabled": 0}, "name")
+            or frappe.db.get_value("Item", {"is_sales_item": 1, "disabled": 0}, "name")
+            or "PERF-ITEM-001"
+        )
+        return customer, company, item
+
     def _test_workflow_lifecycle(self, headers: Dict[str, str]) -> Dict[str, Any]:
         """Workflow Test: Sales Order Creation (Draft, docstatus=0)."""
+        from datetime import datetime, timedelta
         t0 = time.time()
         url = f"{self.site_url}/api/resource/Sales Order"
+        customer, company, item = self._resolve_test_entities()
         payload = {
-            "customer": "Test Customer",
-            "company": "Pre production Setup",
-            "delivery_date": "2026-12-01",
-            "items": [{"item_code": "TEST-ITEM-01", "qty": 1, "rate": 300.0}],
+            "customer": customer,
+            "company": company,
+            "delivery_date": (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d"),
+            "items": [{"item_code": item, "qty": 1, "rate": 300.0}],
         }
         try:
             res = requests.post(url, json=payload, headers=headers, timeout=10)
@@ -215,6 +239,11 @@ class VABTRunner:
                 data = res.json().get("data", {})
                 doc_name = data.get("name")
                 docstatus = data.get("docstatus")
+                if doc_name:
+                    try:
+                        requests.delete(f"{url}/{doc_name}", headers=headers, timeout=5)
+                    except Exception:
+                        pass
                 if docstatus == 0:
                     return {
                         "test_id": "VABT-04",
@@ -246,7 +275,8 @@ class VABTRunner:
         """Role & Permissions Test: Check doc permissions endpoint."""
         t0 = time.time()
         url = f"{self.site_url}/api/method/frappe.client.has_permission"
-        params = {"doctype": "Customer", "ptype": "read", "docname": "Test Customer"}
+        customer, _, _ = self._resolve_test_entities()
+        params = {"doctype": "Customer", "ptype": "read", "docname": customer}
         try:
             res = requests.get(url, params=params, headers=headers, timeout=10)
             latency = (time.time() - t0) * 1000.0

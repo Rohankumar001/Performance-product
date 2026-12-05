@@ -119,7 +119,12 @@ export const store = reactive({
   helpDrawerOpen: false,
   helpDrawerTab: 'step', // 'step' | 'glossary'
   howModalOpen: false,
+  mobileNavOpen: false,
   toasts: [],
+
+  // Active Site Switcher State
+  activeConnectionName: '',
+  connectionsList: [],
 
   // Step 1: Connection State
   url: 'http://pp.localhost:8004',
@@ -322,8 +327,12 @@ export function addToast(kind, title, sub = '') {
   const id = Date.now() + Math.random()
   store.toasts.push({ id, kind, title, sub })
   setTimeout(() => {
-    store.toasts = store.toasts.filter(t => t.id !== id)
-  }, 4500)
+    dismissToast(id)
+  }, 4800)
+}
+
+export function dismissToast(id) {
+  store.toasts = store.toasts.filter(t => t.id !== id)
 }
 
 export function formatMs(ms) {
@@ -333,10 +342,10 @@ export function formatMs(ms) {
 
 /* ================= THEME SYSTEM ================= */
 export const ACCENTS = [
-  { id: 'indigo', name: 'Electric Indigo', hex: '#3b82f6' },
-  { id: 'emerald', name: 'Emerald Velocity', hex: '#10b981' },
-  { id: 'violet', name: 'Cyber Violet', hex: '#8b5cf6' },
-  { id: 'amber', name: 'Amber Core', hex: '#f59e0b' }
+  { id: 'indigo', name: 'Royal Indigo', hex: '#2563EB' },
+  { id: 'emerald', name: 'Emerald', hex: '#059669' },
+  { id: 'violet', name: 'Violet', hex: '#7C3AED' },
+  { id: 'amber', name: 'Amber', hex: '#D97706' }
 ]
 
 export function initTheme() {

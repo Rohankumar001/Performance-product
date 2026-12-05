@@ -15,7 +15,7 @@ def get_executive_report_data(run_id: Optional[str] = None) -> Dict[str, Any]:
     """Compile comprehensive executive report data from live audit and test runs."""
     company = frappe.db.get_single_value("Global Defaults", "default_company") or "Pre production Setup"
     currency = frappe.db.get_value("Company", company, "default_currency") or "INR"
-    site_url = frappe.local.site or "pp.localhost:8004"
+    site_url = getattr(frappe.local, "site", None) or "pp.localhost:8004"
 
     # Inspect test prerequisites
     user_count = frappe.db.count("User", {"email": ["like", "perfproof_user_%"]})
@@ -24,48 +24,81 @@ def get_executive_report_data(run_id: Optional[str] = None) -> Dict[str, Any]:
     phone_count = frappe.db.count("Dynamic Link", {"link_doctype": "Customer", "link_name": ["like", "PerfProof Customer %"], "parenttype": "Contact"})
     item_count = frappe.db.count("Item", {"item_code": ["like", "PERF-ITEM-%"]})
 
-    # Resolve latest run if run_id not explicitly provided
-    if not run_id:
-        try:
-            cached_keys = frappe.cache().get_keys("perfproof_load_test_")
-            if cached_keys:
-                run_id = cached_keys[-1].replace("perfproof_load_test_", "")
-        except Exception:
-            pass
-
+    # Resolve latest run deterministically (prefer newest PerfProof Run in DB, else newest cached run_id)
     if not run_id:
         latest_runs = frappe.get_all("PerfProof Run", order_by="creation desc", limit=1, pluck="name")
         if latest_runs:
             run_id = latest_runs[0]
 
-    # Pull real telemetry from run if available, else derive from system state
-    target_users = max(100, user_count)
+    if not run_id:
+        try:
+            cached_keys = sorted(frappe.cache().get_keys("perfproof_load_test_") or [])
+            if cached_keys:
+                run_id = cached_keys[-1].replace("perfproof_load_test_", "")
+        except Exception:
+            pass
+
+    # Pull real telemetry from run if available
+    target_users = max(1, user_count)
     p95_latency = 0.0
     p50_latency = 0.0
     p99_latency = 0.0
     throughput = 0.0
     error_pct = 0.0
     total_requests = 0
+    error_count = 0
+    error_status_summary = "0 errors"
+    lock_wait_sec = 0.0
     aggregate_table = []
+    time_series = []
+    run_config = {}
     run_date_str = datetime.now().strftime("%B %d, %Y - %H:%M:%S UTC")
     scenario_title = "ERPNext Sales Order Concurrency Flow"
+
+    def _apply_telemetry_dict(payload_dict: Dict[str, Any]):
+        nonlocal target_users, p95_latency, p50_latency, p99_latency, throughput
+        nonlocal error_pct, total_requests, error_count, error_status_summary
+        nonlocal aggregate_table, time_series, run_config, scenario_title
+
+        aggregate_table = payload_dict.get("aggregate_report", aggregate_table)
+        time_series = payload_dict.get("time_series", time_series)
+        run_config = payload_dict.get("run_config", run_config)
+        scenario_title = payload_dict.get("title", scenario_title)
+        totals = payload_dict.get("totals", {})
+        if totals:
+            p95_latency = totals.get("p95_ms", p95_latency)
+            p50_latency = totals.get("median_ms", totals.get("p50_ms", p50_latency))
+            p99_latency = totals.get("p99_ms", p99_latency)
+            throughput = totals.get("throughput_rps", throughput)
+            error_pct = totals.get("error_pct", error_pct)
+            total_requests = totals.get("samples", total_requests)
+            if "errors" in totals:
+                error_count = int(totals["errors"])
+            else:
+                error_count = int(round(total_requests * (error_pct / 100.0)))
+        if payload_dict.get("max_vus"):
+            target_users = payload_dict["max_vus"]
+        elif run_config.get("virtual_users"):
+            target_users = run_config["virtual_users"]
+
+        # Summarize failed HTTP status codes from recorded samples
+        failed_codes: Dict[str, int] = {}
+        for s in payload_dict.get("view_results_tree", []):
+            if not s.get("success", True):
+                code = str(s.get("status_code") or "ERR")
+                failed_codes[code] = failed_codes.get(code, 0) + 1
+        if error_count == 0:
+            error_status_summary = "0 failed requests"
+        elif failed_codes:
+            top_codes = ", ".join(f"HTTP {k} ({v})" for k, v in sorted(failed_codes.items()))
+            error_status_summary = f"{error_count} failed · {top_codes}"
+        else:
+            error_status_summary = f"{error_count} failed requests"
 
     if run_id:
         cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
         if cached:
-            telemetry = json.loads(cached)
-            totals = telemetry.get("totals", {})
-            aggregate_table = telemetry.get("aggregate_report", [])
-            scenario_title = telemetry.get("title", scenario_title)
-            if totals:
-                p95_latency = totals.get("p95_ms", p95_latency)
-                p50_latency = totals.get("median_ms", totals.get("p50_ms", p50_latency))
-                p99_latency = totals.get("p99_ms", p99_latency)
-                throughput = totals.get("throughput_rps", throughput)
-                error_pct = totals.get("error_pct", error_pct)
-                total_requests = totals.get("samples", total_requests)
-            if telemetry.get("max_vus"):
-                target_users = telemetry["max_vus"]
+            _apply_telemetry_dict(json.loads(cached))
         elif frappe.db.exists("PerfProof Run", run_id):
             run_doc = frappe.get_doc("PerfProof Run", run_id)
             if run_doc.scenario:
@@ -76,16 +109,7 @@ def get_executive_report_data(run_id: Optional[str] = None) -> Dict[str, Any]:
                 target_users = run_doc.peak_users_reached
             if run_doc.summary_json:
                 try:
-                    summary = json.loads(run_doc.summary_json)
-                    aggregate_table = summary.get("aggregate_report", [])
-                    totals = summary.get("totals", {})
-                    if totals:
-                        p95_latency = totals.get("p95_ms", p95_latency)
-                        p50_latency = totals.get("median_ms", totals.get("p50_ms", p50_latency))
-                        p99_latency = totals.get("p99_ms", p99_latency)
-                        throughput = totals.get("throughput_rps", throughput)
-                        error_pct = totals.get("error_pct", error_pct)
-                        total_requests = totals.get("samples", total_requests)
+                    _apply_telemetry_dict(json.loads(run_doc.summary_json))
                 except Exception:
                     pass
             if not aggregate_table:
@@ -95,6 +119,7 @@ def get_executive_report_data(run_id: Optional[str] = None) -> Dict[str, Any]:
                         {
                             "label": st.get("step_key", "HTTP Request"),
                             "samples": st.get("count", 0),
+                            "errors": st.get("errors", 0),
                             "median_ms": st.get("p50_ms", 0),
                             "p95_ms": st.get("p95_ms", 0),
                             "p99_ms": round(st.get("p95_ms", 0) * 1.4, 1),
@@ -104,10 +129,31 @@ def get_executive_report_data(run_id: Optional[str] = None) -> Dict[str, Any]:
                         for st in step_stats
                     ]
 
-    # Determine certification verdict
-    is_certified = (error_pct <= 1.0) and (p95_latency <= 1500.0)
-    verdict_title = "CERTIFIED READY FOR GO-LIVE" if is_certified else "REMEDIATION REQUIRED BEFORE GO-LIVE"
-    verdict_status = "CERTIFIED" if is_certified else "ATTENTION REQUIRED"
+        # Resolve measured InnoDB lock wait from PerfProof Lock Event if recorded
+        try:
+            lock_events = frappe.get_all(
+                "PerfProof Lock Event",
+                filters={"run": run_id},
+                fields=["max_wait_sec", "total_wait_sec"],
+            )
+            if lock_events:
+                lock_wait_sec = round(max(float(ev.get("max_wait_sec") or 0.0) for ev in lock_events), 2)
+        except Exception:
+            pass
+
+    # Determine certification verdict — never certify without a measured load test run
+    has_measured_run = bool(run_id) and total_requests > 0
+    sla_met = has_measured_run and (p95_latency <= 1000)
+    is_certified = has_measured_run and (error_pct <= 1.0) and (p95_latency <= 1500.0)
+    if not has_measured_run:
+        verdict_title = "NO COMPLETED LOAD TEST RUN YET"
+        verdict_status = "NOT RUN"
+    elif is_certified:
+        verdict_title = "CERTIFIED READY FOR GO-LIVE"
+        verdict_status = "CERTIFIED"
+    else:
+        verdict_title = "REMEDIATION REQUIRED BEFORE GO-LIVE"
+        verdict_status = "ATTENTION REQUIRED"
 
     # Generate unique certificate fingerprint
     cert_raw = f"{site_url}:{company}:{target_users}:{p95_latency}:{time.strftime('%Y%m%d')}"
@@ -129,6 +175,7 @@ def get_executive_report_data(run_id: Optional[str] = None) -> Dict[str, Any]:
         "certified_date": datetime.now().strftime("%B %d, %Y - %H:%M:%S UTC"),
         "verdict_title": verdict_title,
         "verdict_status": verdict_status,
+        "has_measured_run": has_measured_run,
         "is_certified": is_certified,
         "company": company,
         "currency": currency,
@@ -141,8 +188,13 @@ def get_executive_report_data(run_id: Optional[str] = None) -> Dict[str, Any]:
         "p99_ms": p99_latency,
         "throughput_rps": throughput,
         "error_pct": error_pct,
+        "error_count": error_count,
+        "error_status_summary": error_status_summary,
+        "lock_wait_sec": lock_wait_sec,
+        "time_series": time_series,
+        "run_config": run_config,
         "sla_target_ms": 1000,
-        "sla_met": p95_latency <= 1000,
+        "sla_met": sla_met,
         "distributed_workers": distributed_telemetry,
         "slow_queries": slow_queries,
         "prerequisites_audit": {
@@ -196,11 +248,32 @@ def generate_executive_html(data: Dict[str, Any]) -> str:
         <div style="flex:1; border:1px solid #cbd5e1; border-radius:8px; padding:14px; background:#f8fafc; text-align:center;">
             <div style="font-size:11px; text-transform:uppercase; color:#64748b; font-weight:700; margin-bottom:4px;">{s['role']}</div>
             <div style="font-size:16px; font-weight:800; color:#0f172a; margin-bottom:8px;">{s['name']}</div>
-            <div style="display:inline-block; background:#dcfce7; color:#15803d; font-size:11px; font-weight:700; padding:2px 10px; border-radius:12px;">
-                ✓ {s['status']}
+            <div style="display:inline-block; background:{'#dcfce7' if data.get('is_certified') else '#fef3c7'}; color:{'#15803d' if data.get('is_certified') else '#92400e'}; font-size:11px; font-weight:700; padding:2px 10px; border-radius:12px;">
+                {'✓ ' + s['status'] if data.get('is_certified') else 'Pending Verification'}
             </div>
         </div>
     """ for s in data.get("executive_signers", []))
+
+    has_run = bool(data.get("has_measured_run"))
+    is_cert = bool(data.get("is_certified"))
+    if not has_run:
+        stamp_border, stamp_bg, stamp_fg, stamp_icon = "#d97706", "#fffbeb", "#92400e", "!"
+        sla_note = "Not yet measured"
+        sla_color = "#92400e"
+        err_note = "No run recorded"
+        err_color = "#64748b"
+    elif is_cert:
+        stamp_border, stamp_bg, stamp_fg, stamp_icon = "#16a34a", "#f0fdf4", "#15803d", "✓"
+        sla_note = f"Target SLA &lt; {data['sla_target_ms']} ms (Met)"
+        sla_color = "#16a34a"
+        err_note = f"Lock Wait: {data.get('lock_wait_sec', 0)} s"
+        err_color = "#16a34a"
+    else:
+        stamp_border, stamp_bg, stamp_fg, stamp_icon = "#dc2626", "#fef2f2", "#b91c1c", "✕"
+        sla_note = f"Target SLA &lt; {data['sla_target_ms']} ms ({'Met' if data.get('sla_met') else 'Breached'})"
+        sla_color = "#16a34a" if data.get("sla_met") else "#b91c1c"
+        err_note = data.get("error_status_summary", "Errors recorded")
+        err_color = "#b91c1c"
 
     return f"""<!DOCTYPE html>
 <html>
@@ -225,9 +298,9 @@ def generate_executive_html(data: Dict[str, Any]) -> str:
         margin-bottom: 24px;
     }}
     .cert-stamp {{
-        border: 3px solid #16a34a;
-        background: #f0fdf4;
-        color: #15803d;
+        border: 3px solid {stamp_border};
+        background: {stamp_bg};
+        color: {stamp_fg};
         padding: 12px 24px;
         border-radius: 8px;
         text-align: center;
@@ -281,7 +354,7 @@ def generate_executive_html(data: Dict[str, Any]) -> str:
         </div>
     </div>
     <div class="cert-stamp">
-        <div style="font-size: 18px; font-weight: 900; letter-spacing: 0.5px;">✓ {data['verdict_status']}</div>
+        <div style="font-size: 18px; font-weight: 900; letter-spacing: 0.5px;">{stamp_icon} {data['verdict_status']}</div>
         <div style="font-size: 11px; font-weight: 700; margin-top: 2px;">CERTIFICATE ID: {data['certificate_id']}</div>
         <div style="font-size: 10px; opacity: 0.8; margin-top: 2px;">{data['certified_date']}</div>
     </div>
@@ -291,12 +364,12 @@ def generate_executive_html(data: Dict[str, Any]) -> str:
     <div class="metric-card">
         <div class="metric-lbl">Tested Concurrency</div>
         <div class="metric-val" style="color: #0284c7;">{data['target_users']} Users</div>
-        <div style="font-size: 11px; color: #16a34a; font-weight: 600; margin-top: 2px;">100% Virtual Pool Ready</div>
+        <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-top: 2px;">{'Measured Run' if has_run else 'No active run yet'}</div>
     </div>
     <div class="metric-card">
         <div class="metric-lbl">P95 Response Time</div>
-        <div class="metric-val" style="color: #16a34a;">{data['p95_ms']} ms</div>
-        <div style="font-size: 11px; color: #16a34a; font-weight: 600; margin-top: 2px;">Target SLA &lt; {data['sla_target_ms']} ms (Met)</div>
+        <div class="metric-val" style="color: {sla_color};">{data['p95_ms']} ms</div>
+        <div style="font-size: 11px; color: {sla_color}; font-weight: 600; margin-top: 2px;">{sla_note}</div>
     </div>
     <div class="metric-card">
         <div class="metric-lbl">Peak Throughput</div>
@@ -305,8 +378,8 @@ def generate_executive_html(data: Dict[str, Any]) -> str:
     </div>
     <div class="metric-card">
         <div class="metric-lbl">Transaction Error Rate</div>
-        <div class="metric-val" style="color: #16a34a;">{data['error_pct']}%</div>
-        <div style="font-size: 11px; color: #16a34a; font-weight: 600; margin-top: 2px;">0 Deadlocks Detected</div>
+        <div class="metric-val" style="color: {err_color};">{data['error_pct']}%</div>
+        <div style="font-size: 11px; color: {err_color}; font-weight: 600; margin-top: 2px;">{err_note}</div>
     </div>
 </div>
 

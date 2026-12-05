@@ -1,7 +1,7 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { store, GLOSSARY, HELP, stepStatuses } from '@/store'
-import { X } from 'lucide-vue-next'
+import { X, Search, BookOpen, Compass } from 'lucide-vue-next'
 
 const searchQuery = ref('')
 
@@ -17,64 +17,81 @@ const filteredGlossary = computed(() => {
 function close() {
   store.helpDrawerOpen = false
 }
+
+function handleKeydown(e) {
+  if (e.key === 'Escape' && store.helpDrawerOpen) {
+    close()
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', handleKeydown))
+onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
 </script>
 
 <template>
-  <div v-if="store.helpDrawerOpen">
-    <div class="overlay" @click="close"></div>
-    <aside class="drawer" role="dialog" aria-label="Help">
-      <div class="dr-head">
-        <div class="tabs">
-          <button
-            :class="{ on: store.helpDrawerTab === 'step' }"
-            @click="store.helpDrawerTab = 'step'"
-          >
-            This step
-          </button>
-          <button
-            :class="{ on: store.helpDrawerTab === 'glossary' }"
-            @click="store.helpDrawerTab = 'glossary'"
-          >
-            Glossary
+  <Teleport to="body">
+    <div v-if="store.helpDrawerOpen">
+      <div class="overlay" @click="close"></div>
+      <aside class="drawer" role="dialog" aria-modal="true" aria-label="Help and glossary">
+        <div class="dr-head">
+          <div class="tabs">
+            <button
+              type="button"
+              :class="{ on: store.helpDrawerTab === 'step' }"
+              @click="store.helpDrawerTab = 'step'"
+            >
+              <Compass :size="13" />
+              <span>This step</span>
+            </button>
+            <button
+              type="button"
+              :class="{ on: store.helpDrawerTab === 'glossary' }"
+              @click="store.helpDrawerTab = 'glossary'"
+            >
+              <BookOpen :size="13" />
+              <span>Glossary</span>
+            </button>
+          </div>
+          <button type="button" class="x" aria-label="Close help drawer" @click="close">
+            <X :size="17" />
           </button>
         </div>
-        <button class="x" @click="close" aria-label="Close">
-          <X :size="18" />
-        </button>
-      </div>
 
-      <div class="dr-body">
-        <!-- Tab 1: This step -->
-        <template v-if="store.helpDrawerTab === 'step'">
-          <div class="crumb" style="margin-bottom: 2px">Step {{ currentStepInfo.n }} of 4</div>
-          <h3>How to finish “{{ currentStepInfo.title }}”</h3>
-          <ol class="how-list">
-            <li v-for="(item, idx) in currentHelp.how" :key="idx">{{ item }}</li>
-          </ol>
-          <h3>Common questions</h3>
-          <div v-for="(q, idx) in currentHelp.faq" :key="idx" class="faq">
-            <b>{{ q[0] }}</b>
-            <p>{{ q[1] }}</p>
-          </div>
-        </template>
+        <div class="dr-body">
+          <template v-if="store.helpDrawerTab === 'step'">
+            <div class="dr-step-pill">Step {{ currentStepInfo.n }} of 4</div>
+            <h3>How to finish “{{ currentStepInfo.title }}”</h3>
+            <ol class="how-list">
+              <li v-for="(item, idx) in currentHelp.how" :key="idx">{{ item }}</li>
+            </ol>
 
-        <!-- Tab 2: Glossary -->
-        <template v-else>
-          <input
-            v-model="searchQuery"
-            class="gl-search"
-            placeholder="Search a word, e.g. p95, index, SLA"
-            autofocus
-          />
-          <div v-if="filteredGlossary.length > 0">
-            <div v-for="g in filteredGlossary" :key="g.t" class="gl-item">
-              <b>{{ g.t }}</b>
-              <p>{{ g.d }}</p>
+            <h3 style="margin-top: 6px;">Common questions</h3>
+            <div v-for="(q, idx) in currentHelp.faq" :key="idx" class="faq">
+              <b>{{ q[0] }}</b>
+              <p>{{ q[1] }}</p>
             </div>
-          </div>
-          <p v-else class="hint">No matching words.</p>
-        </template>
-      </div>
-    </aside>
-  </div>
+          </template>
+
+          <template v-else>
+            <div class="gl-search-wrap">
+              <Search :size="14" class="gl-search-ic" />
+              <input
+                v-model="searchQuery"
+                class="gl-search"
+                placeholder="Search a term, e.g. p95, index, SLA..."
+                autofocus
+              />
+            </div>
+            <div v-if="filteredGlossary.length > 0">
+              <div v-for="g in filteredGlossary" :key="g.t" class="gl-item">
+                <b>{{ g.t }}</b>
+                <p>{{ g.d }}</p>
+              </div>
+            </div>
+            <p v-else class="hint">No matching terms found.</p>
+          </template>
+        </div>
+      </aside>
+    </div>
+  </Teleport>
 </template>

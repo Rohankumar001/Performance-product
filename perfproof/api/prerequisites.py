@@ -13,6 +13,49 @@ TEST_ITEM_PREFIX = "PERF-ITEM-"
 DEFAULT_PASSWORD = "PerfProof@123"
 
 
+def _emit_progress(
+    task_id: str | None,
+    stage: str,
+    message: str,
+    pct: int,
+    steps: list[dict],
+    counts: dict | None = None,
+    target_summary: dict | None = None,
+    done: bool = False,
+):
+    """Persist real-time provisioning progress to Redis cache for UI polling."""
+    if not task_id:
+        return
+    try:
+        payload = {
+            "task_id": task_id,
+            "stage": stage,
+            "message": message,
+            "pct": max(0, min(100, int(pct))),
+            "steps": steps,
+            "counts": counts or {},
+            "target_summary": target_summary or {},
+            "done": done,
+        }
+        frappe.cache().set_value(f"perfproof_prereq_progress_{task_id}", json.dumps(payload), expires_in_sec=600)
+    except Exception:
+        pass
+
+
+@frappe.whitelist(allow_guest=True)
+def get_provision_progress(task_id: str) -> dict:
+    """Return live progress for an active or completed prerequisite provisioning task."""
+    if not task_id:
+        return {}
+    cached = frappe.cache().get_value(f"perfproof_prereq_progress_{task_id}")
+    if cached:
+        try:
+            return json.loads(cached)
+        except Exception:
+            pass
+    return {"task_id": task_id, "stage": "starting", "message": "Starting prerequisite check...", "pct": 2, "steps": [], "done": False}
+
+
 def _safe_int(val, default):
     try:
         return int(val) if val is not None else default
@@ -54,15 +97,20 @@ def parse_prerequisites_prompt(prompt: str) -> dict:
     has_address = bool(re.search(r"address|location|street", p))
     has_phone = bool(re.search(r"phone|mobile|contact|num+ber|tel", p))
 
-    # 5. Scenario
+    # 5. Scenario (check explicit scenario phrases before keywords; avoid matching "billing address")
+    p_scenario = re.sub(r"\bbilling\s+address(?:es)?\b", "", p)
     scenario = None
-    if "invoice" in p or "billing" in p:
+    if "sales order" in p_scenario:
+        scenario = "Sales Order"
+    elif "sales invoice" in p_scenario:
         scenario = "Sales Invoice"
-    elif "purchase" in p or "supplier" in p:
+    elif "purchase order" in p_scenario or "purchase" in p_scenario or "supplier" in p_scenario:
         scenario = "Purchase Order"
-    elif "rest" in p or "api" in p or "benchmark" in p:
+    elif "invoice" in p_scenario or "billing" in p_scenario:
+        scenario = "Sales Invoice"
+    elif "rest" in p_scenario or "api" in p_scenario or "benchmark" in p_scenario:
         scenario = "REST API"
-    elif "sales order" in p or "order" in p:
+    elif "order" in p_scenario:
         scenario = "Sales Order"
 
     return {
@@ -317,7 +365,8 @@ def provision_prerequisites(
     target_items: int | str = None,
     create_address: int | str | bool = 1,
     create_phone: int | str | bool = 1,
-    prompt: str = None
+    prompt: str = None,
+    task_id: str = None,
 ) -> dict:
     """Automatically create all missing prerequisites (users, customers with address & phone, items, prices)."""
     parsed_prompt = None
@@ -341,6 +390,23 @@ def provision_prerequisites(
     target_items = _safe_int(target_items, 5)
     create_address = _safe_bool(create_address, True)
     create_phone = _safe_bool(create_phone, True)
+
+    target_summary = {
+        "scenario": scenario,
+        "target_users": target_users,
+        "target_customers": target_customers,
+        "target_items": target_items,
+        "create_address": create_address,
+        "create_phone": create_phone,
+    }
+    steps_state = [
+        {"key": "company", "label": "Verify company & fiscal defaults", "status": "in_progress", "detail": "Checking..."},
+        {"key": "users", "label": f"Virtual test users (0/{target_users})", "status": "pending", "detail": ""},
+        {"key": "customers", "label": f"Customers & contact details (0/{target_customers})", "status": "pending", "detail": ""},
+        {"key": "items", "label": f"Sales items & prices (0/{target_items})", "status": "pending", "detail": ""},
+        {"key": "verify", "label": "Final readiness verification", "status": "pending", "detail": ""},
+    ]
+    _emit_progress(task_id, "company", "Verifying default company & fiscal setup...", 5, steps_state, target_summary=target_summary)
 
     created_users = 0
     created_customers = 0
@@ -372,6 +438,10 @@ def provision_prerequisites(
         company = comp_doc.name
         frappe.db.commit()
 
+    steps_state[0].update({"status": "done", "detail": company})
+    steps_state[1].update({"status": "in_progress", "detail": "Checking existing test users..."})
+    _emit_progress(task_id, "users", f"Checking & creating virtual users (0/{target_users})...", 12, steps_state, target_summary=target_summary)
+
     # 2. Provision Virtual Test Users
     existing_perf_users = frappe.db.get_all(
         "User",
@@ -384,32 +454,49 @@ def provision_prerequisites(
 
     for i in range(1, target_users + 1):
         email = f"{TEST_USER_PREFIX}{i:03d}{TEST_USER_DOMAIN}"
-        if email in existing_set or frappe.db.exists("User", email):
-            continue
+        if not (email in existing_set or frappe.db.exists("User", email)):
+            try:
+                user = frappe.new_doc("User")
+                user.email = email
+                user.first_name = "PerfProof"
+                user.last_name = f"User {i:03d}"
+                user.enabled = 1
+                user.send_welcome_email = 0
+                user.user_type = "System User"
+                user.flags.ignore_password_policy = True
+                for role in roles_to_assign:
+                    user.append("roles", {"role": role})
+                user.insert(ignore_permissions=True)
 
-        try:
-            user = frappe.new_doc("User")
-            user.email = email
-            user.first_name = "PerfProof"
-            user.last_name = f"User {i:03d}"
-            user.enabled = 1
-            user.send_welcome_email = 0
-            user.user_type = "System User"
-            user.flags.ignore_password_policy = True
-            for role in roles_to_assign:
-                user.append("roles", {"role": role})
-            user.insert(ignore_permissions=True)
+                update_password(user=email, pwd=DEFAULT_PASSWORD)
 
-            update_password(user=email, pwd=DEFAULT_PASSWORD)
+                # Generate REST API Key for headless JMeter testing
+                api_key = frappe.generate_hash(length=16)
+                user.db_set("api_key", api_key)
+                created_users += 1
+            except Exception as e:
+                frappe.log_error(title=f"Failed to create test user {email}", message=str(e))
 
-            # Generate REST API Key for headless JMeter testing
-            api_key = frappe.generate_hash(length=16)
-            user.db_set("api_key", api_key)
-            created_users += 1
-        except Exception as e:
-            frappe.log_error(title=f"Failed to create test user {email}", message=str(e))
+        if i == target_users or i % 5 == 0:
+            pct = 12 + int((i / max(1, target_users)) * 28)
+            steps_state[1].update({
+                "label": f"Virtual test users ({i}/{target_users})",
+                "detail": f"{created_users} created",
+            })
+            _emit_progress(
+                task_id,
+                "users",
+                f"Provisioning virtual users: {i} of {target_users} ({created_users} created)...",
+                pct,
+                steps_state,
+                counts={"users": created_users, "customers": created_customers, "addresses": created_addresses, "contacts": created_contacts, "items": created_items},
+                target_summary=target_summary,
+            )
 
     frappe.db.commit()
+    steps_state[1].update({"status": "done", "label": f"Virtual test users ({target_users}/{target_users})", "detail": f"{created_users} created" if created_users else "All ready"})
+    steps_state[2].update({"status": "in_progress", "detail": "Checking customers..."})
+    _emit_progress(task_id, "customers", f"Provisioning customers (0/{target_customers})...", 42, steps_state, target_summary=target_summary)
 
     # 3. Provision Customers with Address & Phone Details
     existing_customers = frappe.db.count("Customer")
@@ -491,7 +578,30 @@ def provision_prerequisites(
         except Exception:
             pass
 
+        if i == target_customers or i % 3 == 0:
+            pct = 42 + int((i / max(1, target_customers)) * 38)
+            steps_state[2].update({
+                "label": f"Customers & contact details ({i}/{target_customers})",
+                "detail": f"{created_customers} customers · {created_addresses} addresses · {created_contacts} phones",
+            })
+            _emit_progress(
+                task_id,
+                "customers",
+                f"Processing customer {i} of {target_customers} (with billing address & phone)...",
+                pct,
+                steps_state,
+                counts={"users": created_users, "customers": created_customers, "addresses": created_addresses, "contacts": created_contacts, "items": created_items},
+                target_summary=target_summary,
+            )
+
     frappe.db.commit()
+    steps_state[2].update({
+        "status": "done",
+        "label": f"Customers & contact details ({target_customers}/{target_customers})",
+        "detail": f"{created_customers} created" if created_customers else "All ready",
+    })
+    steps_state[3].update({"status": "in_progress", "detail": "Checking items..."})
+    _emit_progress(task_id, "items", f"Provisioning sales items & pricing (0/{target_items})...", 82, steps_state, target_summary=target_summary)
 
     # 4. Provision Items & Standard Selling Prices
     item_definitions = [
@@ -502,7 +612,7 @@ def provision_prerequisites(
     item_group = "Products" if frappe.db.exists("Item Group", "Products") else "All Item Groups"
     price_list = "Standard Selling" if frappe.db.exists("Price List", "Standard Selling") else None
 
-    for item_data in item_definitions:
+    for idx_it, item_data in enumerate(item_definitions, start=1):
         code = item_data["code"]
         if not frappe.db.exists("Item", code):
             try:
@@ -533,10 +643,30 @@ def provision_prerequisites(
             except Exception:
                 pass
 
+        if idx_it == target_items or idx_it % 2 == 0:
+            pct = 82 + int((idx_it / max(1, target_items)) * 10)
+            steps_state[3].update({
+                "label": f"Sales items & prices ({idx_it}/{target_items})",
+                "detail": f"{created_items} items · {created_prices} prices",
+            })
+            _emit_progress(
+                task_id,
+                "items",
+                f"Provisioning item {idx_it} of {target_items}...",
+                pct,
+                steps_state,
+                counts={"users": created_users, "customers": created_customers, "addresses": created_addresses, "contacts": created_contacts, "items": created_items},
+                target_summary=target_summary,
+            )
+
     frappe.db.commit()
 
     frappe.flags.in_test = orig_in_test
     frappe.flags.in_import = orig_in_import
+
+    steps_state[3].update({"status": "done", "label": f"Sales items & prices ({target_items}/{target_items})", "detail": f"{created_items} created" if created_items else "All ready"})
+    steps_state[4].update({"status": "in_progress", "detail": "Running final site check..."})
+    _emit_progress(task_id, "verify", "Re-verifying all site prerequisites...", 95, steps_state, target_summary=target_summary)
 
     # Return refreshed verification
     refreshed = check_prerequisites(
@@ -547,6 +677,17 @@ def provision_prerequisites(
         target_items=target_items,
         require_address=create_address,
         require_phone=create_phone
+    )
+    steps_state[4].update({"status": "done", "detail": "All verified" if refreshed.get("all_ready") else "Checked"})
+    _emit_progress(
+        task_id,
+        "done",
+        "Prerequisite provisioning complete.",
+        100,
+        steps_state,
+        counts={"users": created_users, "customers": created_customers, "addresses": created_addresses, "contacts": created_contacts, "items": created_items},
+        target_summary=target_summary,
+        done=True,
     )
 
     action_details = []
@@ -598,9 +739,21 @@ def validate_and_provision(
     target_items: int | str = None,
     require_address: int | str | bool = 1,
     require_phone: int | str | bool = 1,
-    prompt: str = None
+    prompt: str = None,
+    task_id: str = None,
 ) -> dict:
     """Validate system against prompt/parameters, auto-provision missing prerequisites if needed, and return verified state."""
+    _emit_progress(
+        task_id,
+        "parse",
+        "Analyzing requirements & checking existing records...",
+        3,
+        [
+            {"key": "parse", "label": "Parse workload & inspect site", "status": "in_progress", "detail": "Checking..."},
+            {"key": "provision", "label": "Create missing test data", "status": "pending", "detail": ""},
+        ],
+    )
+
     # Step 1: Initial check
     initial_check = check_prerequisites(
         scenario=scenario,
@@ -626,6 +779,23 @@ def validate_and_provision(
         action_details.append(f"Verified {initial_check['target_items']} Sales Items with Standard Selling prices")
         action_details.append("Verified Company & Fiscal Environment ready")
 
+        _emit_progress(
+            task_id,
+            "done",
+            "All required records already exist and are verified.",
+            100,
+            [
+                {"key": "parse", "label": "Parse workload & inspect site", "status": "done", "detail": f"{initial_check['target_users']} users · {initial_check['target_customers']} customers"},
+                {"key": "provision", "label": "Create missing test data", "status": "done", "detail": "Nothing missing"},
+            ],
+            target_summary={
+                "scenario": initial_check["scenario"],
+                "target_users": initial_check["target_users"],
+                "target_customers": initial_check["target_customers"],
+                "target_items": initial_check["target_items"],
+            },
+            done=True,
+        )
         frappe.clear_messages()
         return {
             "success": True,
@@ -645,7 +815,8 @@ def validate_and_provision(
         target_items=target_items,
         create_address=require_address,
         create_phone=require_phone,
-        prompt=prompt
+        prompt=prompt,
+        task_id=task_id,
     )
     provision_res["was_already_ready"] = False
     return provision_res

@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api'
+import { addToast, store } from '@/store'
 import {
   Play,
   Square,
@@ -48,6 +49,33 @@ const statusMessage = ref('')
 const errorMessage = ref('')
 const pollTimer = ref(null)
 
+function normalizeSampler(s, i = 0) {
+  const extractVar = s.extract_variable || ''
+  const varName = s.variable_name || ''
+  let extractDisplay = s.extract || '—'
+  if (extractVar && varName) {
+    extractDisplay = `${extractVar} → ${varName}`
+  } else if (extractVar) {
+    extractDisplay = extractVar
+  }
+  const expectedStatus = Number(s.expected_status ?? s.expect ?? 200)
+  return {
+    id: s.id ?? i + 1,
+    name: s.name || `Request #${i + 1}`,
+    method: (s.method || 'GET').toUpperCase(),
+    endpoint: s.endpoint || s.path || '/api/method/ping',
+    payload: typeof s.payload === 'object' ? JSON.stringify(s.payload, null, 2) : (s.payload || '{}'),
+    headers: typeof s.headers === 'object' ? JSON.stringify(s.headers, null, 2) : (s.headers || '{"Content-Type": "application/json"}'),
+    extract_variable: extractVar,
+    variable_name: varName,
+    extract: extractDisplay,
+    expected_status: expectedStatus,
+    expect: expectedStatus,
+    max_latency_ms: Number(s.max_latency_ms ?? 5000),
+    response_contains: s.response_contains || '',
+  }
+}
+
 // 1. Scenarios / Templates
 const templates = ref([
   {
@@ -56,18 +84,27 @@ const templates = ref([
     desc: 'Create and submit Sales Orders with customer lookup.',
     requestsCount: '4 requests',
     thread_group: {
-      virtual_users: 100,
-      ramp_up_sec: 60,
-      duration_sec: 300,
+      virtual_users: 20,
+      ramp_up_sec: 5,
+      duration_sec: 30,
       think_time_sec: 1.0,
       concurrency_profile: 'Stepped',
       iterations: 2
     },
     samplers: [
-      { id: 1, name: 'Auth Verification', method: 'GET', endpoint: '/api/method/frappe.auth.get_logged_user', extract: '—', expect: 200 },
-      { id: 2, name: 'Customer Lookup', method: 'GET', endpoint: '/api/resource/Customer/{{customer}}', extract: '—', expect: 200 },
-      { id: 3, name: 'Create Sales Order', method: 'POST', endpoint: '/api/resource/Sales Order', extract: 'data.name → so_name', expect: 200 },
-      { id: 4, name: 'Submit Sales Order', method: 'POST', endpoint: '/api/method/frappe.client.submit', extract: '—', expect: 200 },
+      normalizeSampler({ id: 'step_auth', name: 'Auth Verification', method: 'GET', endpoint: '/api/method/frappe.auth.get_logged_user', expected_status: 200 }, 0),
+      normalizeSampler({ id: 'step_customer', name: 'Customer Lookup', method: 'GET', endpoint: '/api/resource/Customer/PerfProof Customer 01', expected_status: 200 }, 1),
+      normalizeSampler({
+        id: 'step_create_so',
+        name: 'Create Sales Order',
+        method: 'POST',
+        endpoint: '/api/resource/Sales Order',
+        payload: '{\n  "customer": "PerfProof Customer 01",\n  "company": "PerfProof Test Company",\n  "delivery_date": "2026-12-31",\n  "items": [\n    {\n      "item_code": "PERF-ITEM-001",\n      "qty": 1,\n      "rate": 250.0\n    }\n  ]\n}',
+        extract_variable: 'data.name',
+        variable_name: 'sales_order_id',
+        expected_status: 200
+      }, 2),
+      normalizeSampler({ id: 'step_verify_so', name: 'Verify Created Sales Order', method: 'GET', endpoint: '/api/resource/Sales Order/{{sales_order_id}}', expected_status: 200 }, 3),
     ]
   },
   {
@@ -156,6 +193,10 @@ const telemetry = ref({
 const selectedResultsTab = ref('aggregate') // 'aggregate' | 'tree' | 'diagnostics'
 const selectedSample = ref(null)
 const sampleViewMode = ref('response') // 'request' | 'response'
+const treeFilter = ref('all') // 'all' | 'passed' | 'failed'
+const treeSearch = ref('')
+const diagnosticsData = ref(null)
+const isLoadingDiagnostics = ref(false)
 
 // Pass Criteria
 const passCriteria = ref({
@@ -207,9 +248,70 @@ function selectScenario(t) {
     testPlan.value.thread_group.iterations = t.thread_group.iterations || 2
   }
   if (t.samplers && Array.isArray(t.samplers)) {
-    testPlan.value.samplers = JSON.parse(JSON.stringify(t.samplers))
+    testPlan.value.samplers = t.samplers.map((s, i) => normalizeSampler(s, i))
   }
 }
+
+function formatTimeSec(sec) {
+  const s = Math.max(0, Math.round(sec))
+  const m = Math.floor(s / 60)
+  const rem = s % 60
+  return `${m}:${String(rem).padStart(2, '0')}`
+}
+
+const rampChart = computed(() => {
+  const vus = Math.max(1, Number(testPlan.value.thread_group.virtual_users || 20))
+  const ramp = Math.max(0, Number(testPlan.value.thread_group.ramp_up_sec || 0))
+  const hold = Math.max(1, Number(testPlan.value.thread_group.duration_sec || 30))
+  const total = Math.max(1, ramp + hold)
+  const profile = (testPlan.value.thread_group.concurrency_profile || 'Stepped').toLowerCase()
+
+  const x0 = 36, x1 = 632, yBot = 128, yTop = 10
+  const xFor = (t) => x0 + (t / total) * (x1 - x0)
+  const yFor = (u) => yBot - (u / vus) * (yBot - yTop)
+
+  const pts = [[0, 0]]
+  if (ramp <= 0 || profile === 'constant') {
+    pts.push([0, vus], [total, vus])
+  } else if (profile === 'linear') {
+    pts.push([ramp, vus], [total, vus])
+  } else if (profile === 'spike') {
+    const base = Math.max(1, Math.floor(vus * 0.2))
+    const tSpike = ramp * 0.5
+    pts.push([0, base], [tSpike, base], [tSpike, vus], [total, vus])
+  } else {
+    const steps = Math.min(5, Math.max(2, vus))
+    for (let k = 0; k < steps; k++) {
+      const tStart = (k / steps) * ramp
+      const tEnd = ((k + 1) / steps) * ramp
+      const uVal = Math.min(vus, Math.round(((k + 1) / steps) * vus))
+      pts.push([tStart, uVal], [tEnd, uVal])
+    }
+    pts.push([total, vus])
+  }
+  pts.push([total, 0])
+
+  const lineCoords = pts.map(([t, u]) => `${xFor(t).toFixed(1)},${yFor(u).toFixed(1)}`)
+  const linePath = `M${lineCoords.join(' L')}`
+  const areaPath = `${linePath} L${x0.toFixed(1)},${yBot.toFixed(1)} Z`
+
+  return {
+    linePath,
+    areaPath,
+    rampEndX: xFor(profile === 'constant' ? 0 : ramp).toFixed(1),
+    rampMidX: xFor((profile === 'constant' ? 0 : ramp) / 2).toFixed(1),
+    holdMidX: xFor((profile === 'constant' ? 0 : ramp) + hold / 2).toFixed(1),
+    ticks: [
+      { x: xFor(0).toFixed(1), label: '0:00', anchor: 'start' },
+      { x: xFor(total * 0.25).toFixed(1), label: formatTimeSec(total * 0.25), anchor: 'middle' },
+      { x: xFor(total * 0.5).toFixed(1), label: formatTimeSec(total * 0.5), anchor: 'middle' },
+      { x: xFor(total * 0.75).toFixed(1), label: formatTimeSec(total * 0.75), anchor: 'middle' },
+      { x: xFor(total).toFixed(1), label: formatTimeSec(total), anchor: 'end' },
+    ],
+    midVUs: Math.round(vus / 2),
+    peakVUs: vus,
+  }
+})
 
 function setStudioView(view) {
   activeStudioView.value = view
@@ -230,32 +332,108 @@ const totalDurationFormatted = computed(() => {
 })
 
 const estimatedRequestsFormatted = computed(() => {
-  const vus = testPlan.value.thread_group.virtual_users || 100
-  const duration = testPlan.value.thread_group.duration_sec || 300
+  const vus = testPlan.value.thread_group.virtual_users || 20
+  const iters = Number(testPlan.value.thread_group.iterations ?? 2)
+  const samplerCount = testPlan.value.samplers?.length || 1
+  if (iters > 0) {
+    return `${(vus * iters * samplerCount).toLocaleString()}`
+  }
+  const duration = testPlan.value.thread_group.duration_sec || 30
   const think = (testPlan.value.thread_group.think_time_sec || 1) + 0.3
-  const reqsPerUser = Math.floor(duration / think) * (testPlan.value.samplers?.length || 4)
-  const total = Math.round((vus * reqsPerUser) / 1000) * 1000
-  return `≈ ${total.toLocaleString()}`
+  const reqsPerUser = Math.max(1, Math.floor(duration / think)) * samplerCount
+  return `≈ ${(vus * reqsPerUser).toLocaleString()}`
 })
 
+const filteredTreeSamples = computed(() => {
+  let list = telemetry.value.view_results_tree || []
+  if (treeFilter.value === 'passed') {
+    list = list.filter(s => s.success)
+  } else if (treeFilter.value === 'failed') {
+    list = list.filter(s => !s.success)
+  }
+  const q = treeSearch.value.trim().toLowerCase()
+  if (q) {
+    list = list.filter(s =>
+      `${s.label || s.sampler_name || ''} ${s.url || ''} ${s.status_code || ''} ${s.error_msg || ''}`.toLowerCase().includes(q)
+    )
+  }
+  return list
+})
+
+function formatJsonIfPossible(val) {
+  if (val === null || val === undefined || val === '') return ''
+  if (typeof val === 'object') return JSON.stringify(val, null, 2)
+  const str = String(val).trim()
+  if (str.startsWith('{') || str.startsWith('[')) {
+    try {
+      return JSON.stringify(JSON.parse(str), null, 2)
+    } catch (_) {
+      return str
+    }
+  }
+  return str
+}
+
+function copySampleText(text, label) {
+  navigator.clipboard.writeText(text || '')
+  addToast('ok', `${label} copied`, 'Copied to clipboard.')
+}
+
+async function loadDiagnostics() {
+  if (!activeRunId.value) return
+  isLoadingDiagnostics.value = true
+  try {
+    diagnosticsData.value = await api.getAIDiagnostics(activeRunId.value)
+  } catch (e) {
+    diagnosticsData.value = null
+  } finally {
+    isLoadingDiagnostics.value = false
+  }
+}
+
 // Execution Handlers
-async function handleStartLoadTest() {
+async function launchPlan(planPayload, targetTab = 'aggregate') {
   if (isRunning.value) return
   isRunning.value = true
   errorMessage.value = ''
+  diagnosticsData.value = null
   statusMessage.value = 'Initializing JMeter test engine...'
 
   try {
-    const res = await api.startLoadTest(testPlan.value)
+    const res = await api.startLoadTest(planPayload)
     activeRunId.value = res.run_id
     telemetry.value.status = 'Running'
     selectedSample.value = null
+    selectedResultsTab.value = targetTab
     startPolling(res.run_id)
     setStudioView('results')
+    addToast('ok', 'Load test started', `Run ${res.run_id} with ${planPayload.thread_group?.virtual_users || 1} virtual user(s).`)
   } catch (e) {
     errorMessage.value = e.message || 'Error launching load test.'
     isRunning.value = false
+    addToast('warn', 'Failed to start test', errorMessage.value)
   }
+}
+
+async function handleStartLoadTest() {
+  await launchPlan(testPlan.value, 'aggregate')
+}
+
+async function handleDryRun() {
+  const dryPlan = {
+    ...JSON.parse(JSON.stringify(testPlan.value)),
+    title: `${testPlan.value.title} (1-User Dry Run)`,
+    thread_group: {
+      ...testPlan.value.thread_group,
+      virtual_users: 1,
+      ramp_up_sec: 0,
+      duration_sec: 30,
+      iterations: 1,
+      think_time_sec: 0,
+      concurrency_profile: 'Constant',
+    },
+  }
+  await launchPlan(dryPlan, 'tree')
 }
 
 async function handleStopLoadTest() {
@@ -263,6 +441,7 @@ async function handleStopLoadTest() {
   try {
     await api.stopLoadTest(activeRunId.value)
     statusMessage.value = 'Stopping load test...'
+    addToast('warn', 'Stopping load test', `Signaled ${activeRunId.value} to stop.`)
   } catch (e) {
     errorMessage.value = e.message || 'Error stopping test.'
   }
@@ -283,12 +462,21 @@ function startPolling(runId) {
           aggregate_report: data.aggregate_report || telemetry.value.aggregate_report,
           view_results_tree: data.view_results_tree || telemetry.value.view_results_tree,
         }
+        if (!selectedSample.value && telemetry.value.view_results_tree.length > 0) {
+          selectedSample.value = telemetry.value.view_results_tree[0]
+        }
 
         if (data.status === 'Completed' || data.status === 'Stopped' || data.status === 'Failed') {
           isRunning.value = false
           clearInterval(pollTimer.value)
           pollTimer.value = null
           statusMessage.value = `Execution ${data.status.toLowerCase()}. Generated ${telemetry.value.totals.samples} samples.`
+          addToast(
+            telemetry.value.totals.error_pct > 0 ? 'warn' : 'ok',
+            `Test ${data.status.toLowerCase()}`,
+            `${telemetry.value.totals.samples} samples · ${telemetry.value.totals.error_pct}% errors · p95 ${telemetry.value.totals.p95_ms} ms`
+          )
+          loadDiagnostics()
         }
       }
     } catch (e) {
@@ -297,50 +485,124 @@ function startPolling(runId) {
   }, 1200)
 }
 
-async function handleSavePlan() {
+const savedPlans = ref([])
+const selectedSavedPlan = ref('')
+
+async function loadSavedPlansList() {
   try {
-    await api.saveLoadTestPlan(testPlan.value)
-    alert('Test plan saved successfully.')
+    const list = await api.listLoadTestPlans()
+    if (Array.isArray(list)) savedPlans.value = list
+  } catch (_) {}
+}
+
+async function handleSelectSavedPlan() {
+  if (!selectedSavedPlan.value) return
+  try {
+    const plan = await api.getLoadTestPlan(selectedSavedPlan.value)
+    if (plan) {
+      if (plan.title) testPlan.value.title = plan.title
+      if (plan.connection_name) testPlan.value.connection_name = plan.connection_name
+      if (plan.thread_group) {
+        Object.assign(testPlan.value.thread_group, plan.thread_group)
+      }
+      if (Array.isArray(plan.samplers)) {
+        testPlan.value.samplers = plan.samplers.map((s, i) => normalizeSampler(s, i))
+      }
+      addToast('ok', 'Saved plan loaded', testPlan.value.title)
+    }
   } catch (e) {
-    alert('Failed to save plan: ' + e.message)
+    addToast('warn', 'Failed to load plan', e.message)
   }
 }
 
-function handleDownloadCSV() {
-  if (!activeRunId.value) return
-  window.open(`/api/method/perfproof.api.load_test.export_run_csv?run_id=${activeRunId.value}`, '_blank')
+async function handleSavePlan() {
+  errorMessage.value = ''
+  try {
+    await api.saveLoadTestPlan(testPlan.value)
+    statusMessage.value = 'Test plan saved.'
+    addToast('ok', 'Plan saved', testPlan.value.title)
+    loadSavedPlansList()
+  } catch (e) {
+    errorMessage.value = 'Failed to save plan: ' + e.message
+    addToast('warn', 'Save failed', e.message)
+  }
 }
 
-function handleExportHTML() {
+function triggerBlobDownload(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+async function handleDownloadCSV() {
   if (!activeRunId.value) return
-  window.open(`/api/method/perfproof.api.load_test.export_run_html?run_id=${activeRunId.value}`, '_blank')
+  try {
+    const csv = await api.exportRunCSV(activeRunId.value)
+    triggerBlobDownload(csv || '', `${activeRunId.value}_aggregate.csv`, 'text/csv;charset=utf-8')
+    addToast('ok', 'CSV downloaded', `${activeRunId.value}_aggregate.csv`)
+  } catch (e) {
+    addToast('warn', 'CSV export failed', e.message)
+  }
+}
+
+async function handleDownloadJTL() {
+  if (!activeRunId.value) return
+  try {
+    const jtl = await api.exportRunJTL(activeRunId.value)
+    triggerBlobDownload(jtl || '', `${activeRunId.value}.jtl`, 'text/csv;charset=utf-8')
+    addToast('ok', 'JTL downloaded', `${activeRunId.value}.jtl`)
+  } catch (e) {
+    addToast('warn', 'JTL export failed', e.message)
+  }
+}
+
+async function handleExportHTML() {
+  if (!activeRunId.value) return
+  try {
+    const html = await api.exportRunHTML(activeRunId.value)
+    const blob = new Blob([html || ''], { type: 'text/html;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    window.open(url, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(url), 5000)
+  } catch (e) {
+    addToast('warn', 'HTML export failed', e.message)
+  }
 }
 
 // Request Editing
 function openEditRequest(req) {
-  editingRequest.value = JSON.parse(JSON.stringify(req))
+  editingRequest.value = normalizeSampler(JSON.parse(JSON.stringify(req)))
   showEditRequestModal.value = true
 }
 
 function saveEditRequest() {
   if (!editingRequest.value) return
-  const idx = testPlan.value.samplers.findIndex(s => s.id === editingRequest.value.id)
+  const synced = normalizeSampler(editingRequest.value)
+  const idx = testPlan.value.samplers.findIndex(s => s.id === synced.id)
   if (idx !== -1) {
-    testPlan.value.samplers[idx] = { ...editingRequest.value }
+    testPlan.value.samplers[idx] = synced
   }
   showEditRequestModal.value = false
 }
 
 function addRequest() {
   const newId = testPlan.value.samplers.length + 1
-  testPlan.value.samplers.push({
+  testPlan.value.samplers.push(normalizeSampler({
     id: newId,
     name: `Request #${newId}`,
     method: 'GET',
     endpoint: '/api/resource/Sales Order?limit=10',
-    extract: '—',
-    expect: 200
-  })
+    payload: '{}',
+    headers: '{"Content-Type": "application/json"}',
+    expected_status: 200,
+    max_latency_ms: 5000,
+  }, newId - 1))
 }
 
 function deleteRequest(idx) {
@@ -377,16 +639,7 @@ async function handleGenerateAIPlan() {
         }
       }
       if (plan.samplers && Array.isArray(plan.samplers)) {
-        testPlan.value.samplers = plan.samplers.map((s, i) => ({
-          id: i + 1,
-          name: s.name || `Step #${i + 1}`,
-          method: s.method || 'GET',
-          endpoint: s.endpoint || s.path || '/api/method/ping',
-          extract: s.extract_variable || '—',
-          expect: s.expected_status || 200,
-          payload: typeof s.payload === 'object' ? JSON.stringify(s.payload, null, 2) : (s.payload || '{}'),
-          headers: typeof s.headers === 'object' ? JSON.stringify(s.headers, null, 2) : (s.headers || '{"Content-Type": "application/json"}')
-        }))
+        testPlan.value.samplers = plan.samplers.map((s, i) => normalizeSampler(s, i))
       }
 
       // Add/update synthesized scenario in the scenario cards
@@ -409,8 +662,9 @@ async function handleGenerateAIPlan() {
       selectedTemplateId.value = 'ai_synthesized'
     }
     showAIPromptModal.value = false
+    statusMessage.value = `Synthesized plan: ${testPlan.value.title}`
   } catch (e) {
-    alert('Plan Generation: ' + e.message)
+    errorMessage.value = 'Plan generation failed: ' + e.message
   } finally {
     isGeneratingAI.value = false
   }
@@ -420,7 +674,7 @@ async function handleGenerateAIPlan() {
 async function loadDiscovery() {
   isLoadingDiscovery.value = true
   try {
-    discoveryData.value = await api.getAPICatalogue()
+    discoveryData.value = await api.getAPICatalogue(testPlan.value.connection_name)
   } catch (e) {
     console.warn('Discovery error', e)
   } finally {
@@ -430,10 +684,17 @@ async function loadDiscovery() {
 
 async function runVABT() {
   isRunningVABT.value = true
+  errorMessage.value = ''
   try {
-    vabtResults.value = await api.runVABTSuite()
+    vabtResults.value = await api.runVABTSuite(testPlan.value.connection_name)
+    addToast(
+      vabtResults.value?.failed === 0 ? 'ok' : 'warn',
+      'VABT suite finished',
+      `${vabtResults.value?.passed || 0}/${vabtResults.value?.total_tests || 0} passed`
+    )
   } catch (e) {
-    alert('VABT Suite execution error: ' + e.message)
+    errorMessage.value = 'VABT Suite execution error: ' + e.message
+    addToast('warn', 'VABT failed', e.message)
   } finally {
     isRunningVABT.value = false
   }
@@ -449,7 +710,7 @@ async function pingFleet() {
   isPingingFleet.value = true
   try {
     for (const w of workerFleet.value) {
-      await api.pingWorkerNode(w.node_id)
+      await api.pingWorkerNode(w.id || w.node_id)
     }
     await loadFleet()
   } catch (_) {}
@@ -481,6 +742,49 @@ function renderEndpointHtml(ep) {
   return ep.replace(/(\{\{[^}]+\}\})/g, "<span class='var'>$1</span>")
 }
 
+function syncConnectionFromStore() {
+  const list = store.connectionsList || []
+  if (!list.length) return
+  const active =
+    list.find(c => c.name === store.activeConnectionName) ||
+    list.find(c => c.connection_status === 'Connected') ||
+    list[0]
+  if (active) {
+    if (active.name) testPlan.value.connection_name = active.name
+    if (active.site_url) siteDomain.value = active.site_url.replace(/^https?:\/\//, '')
+  }
+}
+
+watch(
+  () => store.activeConnectionName,
+  () => {
+    syncConnectionFromStore()
+  }
+)
+
+watch(
+  () => route.query,
+  (q) => {
+    if (q && q.module && ['discovery', 'vabt', 'fleet', 'slow_query'].includes(String(q.module))) {
+      activeModule.value = String(q.module)
+      if (activeModule.value === 'discovery') loadDiscovery()
+      else if (activeModule.value === 'fleet') loadFleet()
+      else if (activeModule.value === 'slow_query') loadSlowQueries()
+      return
+    }
+    activeModule.value = 'load_test'
+    if (q && q.view === 'results') {
+      activeStudioView.value = 'results'
+    } else if (q && q.tab === 'plans') {
+      activeStudioView.value = 'studio'
+      loadSavedPlansList()
+    } else if (!q || (!q.view && !q.module)) {
+      activeStudioView.value = 'studio'
+    }
+  },
+  { immediate: true }
+)
+
 onMounted(async () => {
   if (route.query && route.query.view === 'results') {
     activeStudioView.value = 'results'
@@ -494,29 +798,22 @@ onMounted(async () => {
         desc: t.description || '',
         requestsCount: `${t.samplers?.length || 1} requests`,
         thread_group: t.thread_group,
-        samplers: (t.samplers || []).map((s, i) => ({
-          id: i + 1,
-          name: s.name || `Request #${i + 1}`,
-          method: s.method || 'GET',
-          endpoint: s.endpoint || s.path || '/api/method/ping',
-          extract: s.extract_variable || '—',
-          expect: s.expected_status || 200
-        }))
+        samplers: (t.samplers || []).map((s, i) => normalizeSampler(s, i))
       }))
       selectScenario(templates.value[0])
     }
   } catch (_) {}
 
-  // Check site name
+  // Check active connection
   try {
     const conns = await api.listConnections()
     if (conns && conns.length) {
-      const active = conns.find(c => c.connection_status === 'Connected') || conns[0]
-      if (active && active.site_url) {
-        siteDomain.value = active.site_url.replace(/^https?:\/\//, '')
-      }
+      store.connectionsList = conns
+      syncConnectionFromStore()
     }
   } catch (_) {}
+
+  loadSavedPlansList()
 })
 
 onUnmounted(() => {
@@ -532,7 +829,7 @@ onUnmounted(() => {
         <div>
           <h1>{{ activeStudioView === 'results' ? 'Execution Telemetry' : 'Configure load test' }}</h1>
           <p v-if="activeStudioView === 'results'" class="meta-line">
-            <span>Run #{{ activeRunId || 24 }}</span>
+            <span>{{ activeRunId || '—' }}</span>
             <span class="mid">·</span>
             <span class="mono">{{ siteDomain }}</span>
             <span class="mid">·</span>
@@ -637,7 +934,18 @@ onUnmounted(() => {
                   <p>What each virtual user will do.</p>
                 </div>
               </div>
-              <a class="link" @click="showAIPromptModal = true">Build from description</a>
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <div v-if="savedPlans.length" class="input select" style="height: 30px; min-width: 170px;">
+                  <select v-model="selectedSavedPlan" @change="handleSelectSavedPlan">
+                    <option value="">Load saved plan...</option>
+                    <option v-for="sp in savedPlans" :key="sp.name" :value="sp.name">{{ sp.title }}</option>
+                  </select>
+                  <svg class="ic muted" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m6 9 6 6 6-6"/>
+                  </svg>
+                </div>
+                <a class="link" @click="showAIPromptModal = true">Build from description</a>
+              </div>
             </div>
             <div class="card-body">
               <div class="rc-grid">
@@ -745,6 +1053,7 @@ onUnmounted(() => {
                   <label>Loops per user</label>
                   <div class="input select">
                     <select v-model.number="testPlan.thread_group.iterations">
+                      <option :value="0">Loop for duration</option>
                       <option :value="1">1 iteration</option>
                       <option :value="2">2 iterations</option>
                       <option :value="5">5 iterations</option>
@@ -775,30 +1084,32 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <!-- Mini Active Users Stepped Ramp Visualizer -->
+              <!-- Dynamic Active Users Ramp Visualizer -->
               <div class="chart-wrap">
                 <svg width="100%" viewBox="0 0 640 150" class="chart">
                   <line x1="36" x2="632" y1="128.0" y2="128.0" class="g"/>
                   <text x="28" y="132.0" class="ax" text-anchor="end">0</text>
                   <line x1="36" x2="632" y1="69.0" y2="69.0" class="g"/>
-                  <text x="28" y="73.0" class="ax" text-anchor="end">{{ Math.round((testPlan.thread_group.virtual_users || 100) / 2) }}</text>
+                  <text x="28" y="73.0" class="ax" text-anchor="end">{{ rampChart.midVUs }}</text>
                   <line x1="36" x2="632" y1="10.0" y2="10.0" class="g"/>
-                  <text x="28" y="14.0" class="ax" text-anchor="end">{{ testPlan.thread_group.virtual_users || 100 }}</text>
+                  <text x="28" y="14.0" class="ax" text-anchor="end">{{ rampChart.peakVUs }}</text>
 
-                  <text x="36.0" y="146" class="ax" text-anchor="start">0:00</text>
-                  <text x="127.7" y="146" class="ax" text-anchor="middle">1:00</text>
-                  <text x="311.1" y="146" class="ax" text-anchor="middle">3:00</text>
-                  <text x="494.5" y="146" class="ax" text-anchor="middle">5:00</text>
-                  <text x="632.0" y="146" class="ax" text-anchor="end">{{ totalDurationFormatted }}</text>
+                  <text
+                    v-for="(tick, tidx) in rampChart.ticks"
+                    :key="tidx"
+                    :x="tick.x"
+                    y="146"
+                    class="ax"
+                    :text-anchor="tick.anchor"
+                  >{{ tick.label }}</text>
 
-                  <path d="M36.0,128.0 L58.9,128.0 L58.9,98.5 L81.8,98.5 L81.8,69.0 L104.8,69.0 L104.8,39.5 L127.7,39.5 L127.7,10.0 L586.2,10.0 L632.0,128.0 L632.0,128.0 Z" class="area"/>
-                  <path d="M36.0,128.0 L58.9,128.0 L58.9,98.5 L81.8,98.5 L81.8,69.0 L104.8,69.0 L104.8,39.5 L127.7,39.5 L127.7,10.0 L586.2,10.0 L632.0,128.0" class="line"/>
+                  <path :d="rampChart.areaPath" class="area"/>
+                  <path :d="rampChart.linePath" class="line"/>
 
-                  <line x1="127.7" x2="127.7" y1="10" y2="128.0" class="g dash"/>
-                  <line x1="586.2" x2="586.2" y1="10" y2="128.0" class="g dash"/>
+                  <line :x1="rampChart.rampEndX" :x2="rampChart.rampEndX" y1="10" y2="128.0" class="g dash"/>
 
-                  <text x="81.8" y="26.0" class="ann" text-anchor="middle">Ramp-up ({{ testPlan.thread_group.ramp_up_sec }}s)</text>
-                  <text x="356.9" y="26.0" class="ann" text-anchor="middle">Hold at {{ testPlan.thread_group.virtual_users || 100 }} users ({{ testPlan.thread_group.duration_sec }}s)</text>
+                  <text v-if="testPlan.thread_group.ramp_up_sec > 0 && testPlan.thread_group.concurrency_profile !== 'Constant'" :x="rampChart.rampMidX" y="26.0" class="ann" text-anchor="middle">Ramp ({{ testPlan.thread_group.ramp_up_sec }}s)</text>
+                  <text :x="rampChart.holdMidX" y="26.0" class="ann" text-anchor="middle">Hold {{ rampChart.peakVUs }} users ({{ testPlan.thread_group.duration_sec }}s)</text>
                 </svg>
               </div>
             </div>
@@ -970,6 +1281,10 @@ onUnmounted(() => {
                 <Download :size="12" />
                 <span>CSV</span>
               </button>
+              <button type="button" class="btn btn-secondary btn-sm" @click="handleDownloadJTL">
+                <Download :size="12" />
+                <span>JTL</span>
+              </button>
               <button type="button" class="btn btn-secondary btn-sm" @click="handleExportHTML">
                 <ExternalLink :size="12" />
                 <span>HTML</span>
@@ -979,16 +1294,27 @@ onUnmounted(() => {
 
           <!-- Live Duration Progress Bar -->
           <div class="card-body" style="padding-top: 14px; padding-bottom: 14px;">
-            <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px;">
-              <span style="font-size: 13px; font-weight: 500; color: var(--text);">Executing Concurrent Thread Cycles:</span>
+            <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; gap: 12px; flex-wrap: wrap;">
+              <span style="font-size: 13px; font-weight: 500; color: var(--text); display: inline-flex; align-items: center; gap: 8px;">
+                <span v-if="isRunning" class="proc-spinner"></span>
+                <span>
+                  {{
+                    !isRunning
+                      ? `Run ${telemetry.status.toLowerCase()} (${telemetry.totals.samples} requests completed)`
+                      : (telemetry.elapsed_sec < (testPlan.thread_group.ramp_up_sec || 0)
+                        ? `Ramping up virtual users (${telemetry.active_vus}/${testPlan.thread_group.virtual_users} active)...`
+                        : `Sustaining concurrency at ${telemetry.active_vus} active user(s)...`)
+                  }}
+                </span>
+              </span>
               <span class="num" style="font-size: 13px; color: var(--text-2);">
-                <b>{{ telemetry.elapsed_sec }}s</b> elapsed / {{ testPlan.thread_group.duration_sec }}s sustain duration
+                <b>{{ telemetry.elapsed_sec }}s</b> elapsed / {{ (Number(testPlan.thread_group.ramp_up_sec || 0) + Number(testPlan.thread_group.duration_sec || 30)) }}s total window
               </span>
             </div>
-            <div style="height: 6px; background: var(--subtle); border-radius: 9999px; overflow: hidden;">
+            <div class="progress-track">
               <div
-                :style="{ width: Math.min(100, Math.round((telemetry.elapsed_sec / (testPlan.thread_group.duration_sec || 30)) * 100)) + '%' }"
-                style="height: 100%; background: var(--accent); transition: width 0.3s ease;"
+                class="progress-fill"
+                :style="{ width: (!isRunning ? 100 : Math.min(100, Math.round((telemetry.elapsed_sec / Math.max(1, Number(testPlan.thread_group.ramp_up_sec || 0) + Number(testPlan.thread_group.duration_sec || 30))) * 100))) + '%' }"
               ></div>
             </div>
           </div>
@@ -1045,6 +1371,14 @@ onUnmounted(() => {
                 <span v-if="telemetry.view_results_tree.length" class="count" style="margin-left: 4px;">
                   ({{ telemetry.view_results_tree.length }})
                 </span>
+              </button>
+              <button
+                type="button"
+                class="seg-item"
+                :class="{ on: selectedResultsTab === 'diagnostics' }"
+                @click="selectedResultsTab = 'diagnostics'; loadDiagnostics()"
+              >
+                Diagnostics
               </button>
             </div>
           </div>
@@ -1128,74 +1462,145 @@ onUnmounted(() => {
           </div>
 
           <!-- 2. View Results Tree -->
-          <div v-else-if="selectedResultsTab === 'tree'" style="display: grid; grid-template-columns: 360px minmax(0, 1fr); min-height: 400px;">
-            <!-- Samples List Column -->
-            <div style="border-right: 1px solid var(--divider); overflow-y: auto; max-height: 480px;">
-              <div
-                v-for="(s, idx) in telemetry.view_results_tree"
-                :key="idx"
-                style="padding: 10px 14px; border-bottom: 1px solid var(--divider); cursor: pointer;"
-                :style="{ background: selectedSample === s ? 'var(--subtle)' : 'transparent' }"
-                @click="selectSampleDetail(s)"
-              >
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px;">
-                  <span class="method" :class="s.method === 'POST' ? 'm-post' : 'm-get'">{{ s.method }}</span>
-                  <span class="num small muted">{{ s.latency_ms }} ms</span>
-                </div>
-                <div class="small" style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                  {{ s.label }}
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
-                  <span class="mono small muted">{{ s.time_str || s.timestamp }}</span>
-                  <span class="badge" :class="s.status_code === 200 ? 'badge-green' : 'badge-red'">
-                    {{ s.status_code }}
-                  </span>
-                </div>
+          <div v-else-if="selectedResultsTab === 'tree'">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--divider); flex-wrap: wrap;">
+              <div class="seg seg-sm">
+                <button type="button" class="seg-item" :class="{ on: treeFilter === 'all' }" @click="treeFilter = 'all'">All</button>
+                <button type="button" class="seg-item" :class="{ on: treeFilter === 'passed' }" @click="treeFilter = 'passed'">Passed</button>
+                <button type="button" class="seg-item" :class="{ on: treeFilter === 'failed' }" @click="treeFilter = 'failed'">Failed</button>
               </div>
-              <div v-if="!telemetry.view_results_tree.length" style="padding: 32px 16px; text-align: center;" class="muted small">
-                Waiting for request samples...
+              <div class="input" style="max-width: 280px; height: 32px;">
+                <Search :size="13" class="muted" />
+                <input v-model="treeSearch" placeholder="Filter by label, URL or status..." />
               </div>
             </div>
-
-            <!-- Sample Detail Column -->
-            <div style="padding: 16px 20px; overflow-y: auto; max-height: 480px; min-width: 0;">
-              <div v-if="selectedSample">
-                <div style="display: flex; gap: 8px; margin-bottom: 12px;">
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    :class="{ 'btn-primary': sampleViewMode === 'response' }"
-                    @click="sampleViewMode = 'response'"
-                  >
-                    Response Body
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    :class="{ 'btn-primary': sampleViewMode === 'request' }"
-                    @click="sampleViewMode = 'request'"
-                  >
-                    Request Payload & Headers
-                  </button>
-                </div>
-
-                <div v-if="sampleViewMode === 'response'">
-                  <div class="small muted" style="margin-bottom: 6px;">HTTP Status: {{ selectedSample.status_code }} · Latency: {{ selectedSample.latency_ms }} ms</div>
-                  <div class="code" style="margin: 0; max-height: 320px; overflow-y: auto;">
-                    <pre>{{ selectedSample.response_body || 'No response body recorded' }}</pre>
+            <div style="display: grid; grid-template-columns: 360px minmax(0, 1fr); min-height: 400px;">
+              <!-- Samples List Column -->
+              <div style="border-right: 1px solid var(--divider); overflow-y: auto; max-height: 480px;">
+                <div
+                  v-for="(s, idx) in filteredTreeSamples"
+                  :key="idx"
+                  style="padding: 10px 14px; border-bottom: 1px solid var(--divider); cursor: pointer;"
+                  :style="{ background: selectedSample === s ? 'var(--subtle)' : 'transparent' }"
+                  @click="selectSampleDetail(s)"
+                >
+                  <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 2px;">
+                    <span class="method" :class="s.method === 'POST' ? 'm-post' : (s.method === 'PUT' ? 'm-put' : (s.method === 'DELETE' ? 'm-delete' : 'm-get'))">{{ s.method }}</span>
+                    <span class="num small muted">{{ s.latency_ms }} ms</span>
+                  </div>
+                  <div class="small" style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    {{ s.label || s.sampler_name }}
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
+                    <span class="mono small muted">{{ s.time_str || s.timestamp }}</span>
+                    <span class="badge" :class="s.success ? 'badge-green' : 'badge-red'">
+                      {{ s.status_code }}
+                    </span>
+                  </div>
+                  <div v-if="s.error_msg" class="small" style="color: var(--red); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                    {{ s.error_msg }}
                   </div>
                 </div>
-
-                <div v-else>
-                  <div class="small muted" style="margin-bottom: 6px;">URL: {{ selectedSample.url || selectedSample.endpoint }}</div>
-                  <div class="code" style="margin: 0; max-height: 320px; overflow-y: auto;">
-                    <pre>{{ selectedSample.request_headers || selectedSample.payload || 'No request payload' }}</pre>
-                  </div>
+                <div v-if="!filteredTreeSamples.length" style="padding: 32px 16px; text-align: center;" class="muted small">
+                  {{ telemetry.view_results_tree.length ? 'No matching samples.' : 'Waiting for request samples...' }}
                 </div>
               </div>
-              <div v-else style="padding: 64px 20px; text-align: center;" class="muted">
-                Select an HTTP request sample on the left to inspect its payload, headers, and response.
+
+              <!-- Sample Detail Column -->
+              <div style="padding: 16px 20px; overflow-y: auto; max-height: 480px; min-width: 0;">
+                <div v-if="selectedSample">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
+                    <div style="display: flex; gap: 8px;">
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm"
+                        :class="{ 'btn-primary': sampleViewMode === 'response' }"
+                        @click="sampleViewMode = 'response'"
+                      >
+                        Response Body
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm"
+                        :class="{ 'btn-primary': sampleViewMode === 'request' }"
+                        @click="sampleViewMode = 'request'"
+                      >
+                        Request Payload &amp; Headers
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      @click="copySampleText(sampleViewMode === 'response' ? formatJsonIfPossible(selectedSample.response_body || selectedSample.response_preview) : formatJsonIfPossible(selectedSample.request_payload || selectedSample.payload), sampleViewMode === 'response' ? 'Response' : 'Payload')"
+                    >
+                      <Copy :size="12" />
+                      <span>Copy</span>
+                    </button>
+                  </div>
+
+                  <div v-if="sampleViewMode === 'response'">
+                    <div class="small muted" style="margin-bottom: 6px;">
+                      HTTP Status: {{ selectedSample.status_code }} · Latency: {{ selectedSample.latency_ms }} ms · Bytes: {{ selectedSample.bytes_received || 0 }}
+                    </div>
+                    <div v-if="selectedSample.error_msg" class="small" style="color: var(--red); margin-bottom: 8px;">
+                      Assertion/Error: {{ selectedSample.error_msg }}
+                    </div>
+                    <div class="code" style="margin: 0; max-height: 340px; overflow-y: auto; align-items: flex-start;">
+                      <pre style="white-space: pre-wrap; word-break: break-word; width: 100%;">{{ formatJsonIfPossible(selectedSample.response_body || selectedSample.response_preview) || 'Empty response body' }}</pre>
+                    </div>
+                  </div>
+
+                  <div v-else>
+                    <div class="small muted" style="margin-bottom: 6px; word-break: break-all;">{{ selectedSample.method }} {{ selectedSample.url || selectedSample.endpoint }}</div>
+                    <div class="small muted" style="margin-bottom: 4px; font-weight: 600;">Request Headers</div>
+                    <div class="code" style="margin: 0 0 10px 0; max-height: 140px; overflow-y: auto; align-items: flex-start;">
+                      <pre style="white-space: pre-wrap; word-break: break-word; width: 100%;">{{ selectedSample.request_headers ? JSON.stringify(selectedSample.request_headers, null, 2) : 'No request headers recorded' }}</pre>
+                    </div>
+                    <div class="small muted" style="margin-bottom: 4px; font-weight: 600;">Request Payload</div>
+                    <div class="code" style="margin: 0; max-height: 180px; overflow-y: auto; align-items: flex-start;">
+                      <pre style="white-space: pre-wrap; word-break: break-word; width: 100%;">{{ formatJsonIfPossible(selectedSample.request_payload || selectedSample.payload) || '(No request body)' }}</pre>
+                    </div>
+                  </div>
+                </div>
+                <div v-else style="padding: 64px 20px; text-align: center;" class="muted">
+                  Select an HTTP request sample on the left to inspect its payload, headers, and response.
+                </div>
               </div>
+            </div>
+          </div>
+
+          <!-- 3. Diagnostics Tab -->
+          <div v-else-if="selectedResultsTab === 'diagnostics'" class="card-body">
+            <div v-if="isLoadingDiagnostics" class="muted small" style="padding: 24px; text-align: center;">
+              Analyzing run telemetry...
+            </div>
+            <div v-else-if="diagnosticsData" class="stack" style="gap: 14px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                <span class="badge" :class="diagnosticsData.verdict === 'HEALTHY' ? 'badge-green' : (diagnosticsData.verdict === 'DEGRADED' ? 'badge-amber' : 'badge-red')">
+                  <span class="bdot"></span>{{ diagnosticsData.verdict }}
+                </span>
+                <span class="small muted">{{ diagnosticsData.summary }}</span>
+              </div>
+
+              <div v-for="(f, idx) in (diagnosticsData.findings || [])" :key="idx" class="finding" style="padding: 12px 14px; border: 1px solid var(--divider); border-radius: 8px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <strong class="small">{{ f.type }}</strong>
+                  <span class="badge" :class="f.severity === 'CRITICAL' ? 'badge-red' : (f.severity === 'WARNING' ? 'badge-amber' : 'badge-gray')">{{ f.severity }}</span>
+                </div>
+                <p class="small muted">{{ f.message }}</p>
+              </div>
+
+              <div v-if="diagnosticsData.recommendations && diagnosticsData.recommendations.length" class="note">
+                <div>
+                  <strong class="small">Recommendations:</strong>
+                  <ul style="margin: 6px 0 0 18px;">
+                    <li v-for="(rec, ridx) in diagnosticsData.recommendations" :key="ridx" class="small">{{ rec }}</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <div v-else class="muted small" style="padding: 24px; text-align: center;">
+              Complete a test run to view automated diagnostics.
             </div>
           </div>
         </section>
@@ -1212,24 +1617,38 @@ onUnmounted(() => {
               <p>Automatically scanned DocTypes and callable whitelist API endpoints.</p>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" :disabled="isLoadingDiscovery" @click="loadDiscovery">
-              <RefreshCw :size="14" :class="{ 'animate-spin': isLoadingDiscovery }" />
-              <span>Rescan</span>
+              <RefreshCw :size="14" :class="{ 'pp-spin': isLoadingDiscovery }" />
+              <span>{{ isLoadingDiscovery ? 'Scanning...' : 'Rescan' }}</span>
             </button>
           </div>
-          <div v-if="discoveryData && discoveryData.routes" style="overflow-x: auto;">
+          <div v-if="isLoadingDiscovery" class="card-body" style="padding: 36px 20px; text-align: center;">
+            <div style="display: inline-flex; align-items: center; gap: 10px;">
+              <span class="proc-spinner"></span>
+              <p class="muted">Introspecting DocTypes, mandatory fields, and REST API endpoints...</p>
+            </div>
+          </div>
+          <div v-else-if="discoveryData && (discoveryData.endpoints?.length || discoveryData.doctypes?.length)" style="overflow-x: auto;">
             <table class="table">
               <thead>
                 <tr>
                   <th>Method</th>
                   <th>Route / Endpoint</th>
-                  <th>DocType / Module</th>
+                  <th>DocType / Category</th>
+                  <th>Mandatory Fields</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(r, idx) in discoveryData.routes" :key="idx">
-                  <td><span class="method m-get">{{ r.method || 'GET' }}</span></td>
-                  <td class="mono ep">{{ r.route }}</td>
-                  <td>{{ r.doctype || 'System' }}</td>
+                <tr v-for="(ep, idx) in (discoveryData.endpoints || [])" :key="'ep-' + idx">
+                  <td><span class="method" :class="ep.method === 'POST' ? 'm-post' : 'm-get'">{{ ep.method || 'GET' }}</span></td>
+                  <td class="mono ep">{{ ep.endpoint }}</td>
+                  <td>{{ ep.category || 'System' }}</td>
+                  <td class="small muted">{{ ep.description || '—' }}</td>
+                </tr>
+                <tr v-for="(dt, idx) in (discoveryData.doctypes || [])" :key="'dt-' + idx">
+                  <td><span class="method m-post">{{ (dt.supported_methods || ['GET']).join(', ') }}</span></td>
+                  <td class="mono ep">{{ dt.rest_endpoint }}</td>
+                  <td>{{ dt.name }} ({{ dt.module }})</td>
+                  <td class="mono small muted">{{ (dt.mandatory_fields || []).join(', ') || '—' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1255,26 +1674,39 @@ onUnmounted(() => {
               <span>{{ isRunningVABT ? 'Executing tests...' : 'Run VABT Suite' }}</span>
             </button>
           </div>
-          <div v-if="vabtResults && vabtResults.tests" style="overflow-x: auto;">
+          <div v-if="isRunningVABT" class="card-body" style="padding: 24px 20px;">
+            <div class="proc-panel">
+              <div class="proc-head">
+                <div class="proc-title">
+                  <span class="proc-spinner"></span>
+                  <span>Executing 5 functional &amp; boundary validation tests against target site...</span>
+                </div>
+              </div>
+              <div class="small muted">Running: Auth check → Mandatory field rejection → Note CRUD → Sales Order Draft lifecycle → Role permissions</div>
+            </div>
+          </div>
+          <div v-else-if="vabtResults && (vabtResults.test_cases?.length || vabtResults.tests?.length)" style="overflow-x: auto;">
             <table class="table">
               <thead>
                 <tr>
                   <th>Test Case</th>
-                  <th>DocType</th>
+                  <th>Category</th>
                   <th>Status</th>
-                  <th class="r">Duration</th>
+                  <th>Details</th>
+                  <th class="r">Latency</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(t, idx) in vabtResults.tests" :key="idx">
+                <tr v-for="(t, idx) in (vabtResults.test_cases || vabtResults.tests)" :key="idx">
                   <td style="font-weight: 500;">{{ t.name }}</td>
-                  <td class="mono small">{{ t.doctype }}</td>
+                  <td class="mono small">{{ t.category || t.doctype || 'Validation' }}</td>
                   <td>
-                    <span class="badge" :class="t.status === 'PASS' ? 'badge-green' : 'badge-red'">
+                    <span class="badge" :class="(t.status === 'Passed' || t.status === 'PASS') ? 'badge-green' : 'badge-red'">
                       {{ t.status }}
                     </span>
                   </td>
-                  <td class="num r">{{ t.duration_ms }} ms</td>
+                  <td class="small muted">{{ t.details || '—' }}</td>
+                  <td class="num r">{{ t.latency_ms ?? t.duration_ms ?? 0 }} ms</td>
                 </tr>
               </tbody>
             </table>
@@ -1296,8 +1728,8 @@ onUnmounted(() => {
               <p>Load generator worker nodes configured for concurrent traffic simulation.</p>
             </div>
             <button type="button" class="btn btn-secondary btn-sm" :disabled="isPingingFleet" @click="pingFleet">
-              <RefreshCw :size="14" :class="{ 'animate-spin': isPingingFleet }" />
-              <span>Ping nodes</span>
+              <RefreshCw :size="14" :class="{ 'pp-spin': isPingingFleet }" />
+              <span>{{ isPingingFleet ? 'Pinging...' : 'Ping nodes' }}</span>
             </button>
           </div>
           <div v-if="workerFleet.length" style="overflow-x: auto;">
@@ -1312,14 +1744,19 @@ onUnmounted(() => {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="node in workerFleet" :key="node.node_id">
-                  <td style="font-weight: 500;">{{ node.name || node.node_id }}</td>
-                  <td class="mono small">{{ node.host || '127.0.0.1' }}</td>
+                <tr v-for="node in workerFleet" :key="node.id || node.node_id">
+                  <td style="font-weight: 500;">
+                    {{ node.name || node.id }}
+                    <span v-if="node.is_simulated" class="badge badge-gray" style="margin-left: 6px;">Simulated</span>
+                  </td>
+                  <td class="mono small">{{ node.ip || node.host || '127.0.0.1' }}</td>
                   <td>{{ node.region || 'Local' }}</td>
                   <td>
-                    <span class="badge badge-green"><span class="bdot"></span>Online</span>
+                    <span class="badge" :class="node.status === 'Online' ? 'badge-green' : (node.status === 'Offline' ? 'badge-red' : 'badge-gray')">
+                      <span class="bdot"></span>{{ node.status || 'Unknown' }}
+                    </span>
                   </td>
-                  <td class="num r">{{ node.latency_ms || 2 }} ms</td>
+                  <td class="num r">{{ node.latency_ms !== null && node.latency_ms !== undefined ? `${node.latency_ms} ms` : '—' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -1354,6 +1791,9 @@ onUnmounted(() => {
 
             <div v-if="customExplainResult" style="margin-top: 16px;">
               <div v-if="customExplainResult.success" style="overflow-x: auto;">
+                <div v-if="customExplainResult.issues && customExplainResult.issues.length" class="note" style="margin-bottom: 12px;">
+                  <span>{{ customExplainResult.issues.join(' · ') }}</span>
+                </div>
                 <table class="table">
                   <thead>
                     <tr>
@@ -1366,7 +1806,7 @@ onUnmounted(() => {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="(row, idx) in customExplainResult.plan" :key="idx">
+                    <tr v-for="(row, idx) in (customExplainResult.explain_plan || customExplainResult.plan || [])" :key="idx">
                       <td class="mono">{{ row.table }}</td>
                       <td><span class="badge" :class="row.type === 'ALL' ? 'badge-amber' : 'badge-green'">{{ row.type }}</span></td>
                       <td class="mono small muted">{{ row.possible_keys || 'None' }}</td>
@@ -1376,10 +1816,34 @@ onUnmounted(() => {
                     </tr>
                   </tbody>
                 </table>
+                <div v-if="customExplainResult.recommended_index" class="code" style="margin-top: 12px;">
+                  <span>{{ customExplainResult.recommended_index }}</span>
+                  <button type="button" class="copy-btn" @click="copySampleText(customExplainResult.recommended_index, 'Index DDL')">Copy</button>
+                </div>
               </div>
               <div v-else class="note" style="border-color: #FECACA; background: var(--red-bg);">
                 <span style="color: var(--red);">{{ customExplainResult.error }}</span>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="slowQueries.length" class="card">
+          <div class="card-head">
+            <h2>Audited ERPNext queries</h2>
+            <p>Live EXPLAIN analysis and recommended composite indexes.</p>
+          </div>
+          <div v-for="q in slowQueries" :key="q.id" class="finding">
+            <div class="f-head">
+              <div class="f-title">
+                <h3>{{ q.title }} <span class="badge badge-gray" style="margin-left: 6px;">{{ q.source || 'Schema Audit' }}</span></h3>
+                <p>{{ q.root_cause }}</p>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" @click="customSql = q.sql; runExplain()">EXPLAIN</button>
+            </div>
+            <div v-if="q.recommended_index" class="code">
+              <span>{{ q.recommended_index }}</span>
+              <button type="button" class="copy-btn" @click="copySampleText(q.recommended_index, 'Index DDL')">Copy</button>
             </div>
           </div>
         </section>
@@ -1402,6 +1866,16 @@ onUnmounted(() => {
           >
             <ArrowLeft :size="14" />
             <span>Back</span>
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="isRunning"
+            title="Send 1 request per step to verify API + payload responses before scaling up"
+            @click="handleDryRun"
+          >
+            <Play :size="14" />
+            <span>Dry run (1 user)</span>
           </button>
           <button
             type="button"
@@ -1463,11 +1937,18 @@ onUnmounted(() => {
           <textarea
             v-model="aiPromptInput"
             class="modal-textarea"
+            :disabled="isGeneratingAI"
             placeholder="e.g. Simulate 50 virtual users creating Sales Orders with 2s think time"
           ></textarea>
+          <div v-if="isGeneratingAI" class="proc-panel" style="margin-top: 14px;">
+            <div class="proc-title">
+              <span class="proc-spinner"></span>
+              <span>Introspecting DocType metadata, resolving sample records &amp; building samplers...</span>
+            </div>
+          </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" @click="showAIPromptModal = false">Cancel</button>
+          <button type="button" class="btn btn-secondary" :disabled="isGeneratingAI" @click="showAIPromptModal = false">Cancel</button>
           <button
             type="button"
             class="btn btn-primary"
@@ -1525,7 +2006,7 @@ onUnmounted(() => {
 
     <!-- Edit Request Modal -->
     <div v-if="showEditRequestModal && editingRequest" class="modal-overlay" @click.self="showEditRequestModal = false">
-      <div class="modal-card">
+      <div class="modal-card" style="max-width: 640px;">
         <div class="modal-header">
           <h3>Edit HTTP Request #{{ editingRequest.id }}</h3>
           <button type="button" class="icon-btn" @click="showEditRequestModal = false">
@@ -1534,17 +2015,32 @@ onUnmounted(() => {
             </svg>
           </button>
         </div>
-        <div class="modal-body">
-          <div class="form-grid one" style="gap: 14px;">
+        <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+          <div class="form-grid one" style="gap: 12px;">
             <div class="field">
-              <label>HTTP Method</label>
-              <div class="input select">
-                <select v-model="editingRequest.method">
-                  <option value="GET">GET</option>
-                  <option value="POST">POST</option>
-                  <option value="PUT">PUT</option>
-                  <option value="DELETE">DELETE</option>
-                </select>
+              <label>Sampler Name</label>
+              <div class="input">
+                <input v-model="editingRequest.name" />
+              </div>
+            </div>
+            <div class="form-grid two" style="gap: 12px;">
+              <div class="field">
+                <label>HTTP Method</label>
+                <div class="input select">
+                  <select v-model="editingRequest.method">
+                    <option value="GET">GET</option>
+                    <option value="POST">POST</option>
+                    <option value="PUT">PUT</option>
+                    <option value="PATCH">PATCH</option>
+                    <option value="DELETE">DELETE</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label>Expected HTTP Status</label>
+                <div class="input">
+                  <input v-model.number="editingRequest.expected_status" type="number" />
+                </div>
               </div>
             </div>
             <div class="field">
@@ -1554,15 +2050,39 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="field">
-              <label>Variable Extract Expression</label>
-              <div class="input mono">
-                <input v-model="editingRequest.extract" placeholder="data.name → so_name" />
-              </div>
+              <label>Request Payload (JSON)</label>
+              <textarea v-model="editingRequest.payload" class="modal-textarea mono" style="min-height: 110px; font-size: 12px;"></textarea>
             </div>
             <div class="field">
-              <label>Expected HTTP Status</label>
-              <div class="input">
-                <input v-model.number="editingRequest.expect" type="number" />
+              <label>Request Headers (JSON)</label>
+              <textarea v-model="editingRequest.headers" class="modal-textarea mono" style="min-height: 64px; font-size: 12px;"></textarea>
+            </div>
+            <div class="form-grid two" style="gap: 12px;">
+              <div class="field">
+                <label>Extract JSON Path</label>
+                <div class="input mono">
+                  <input v-model="editingRequest.extract_variable" placeholder="data.name or data[0].name" />
+                </div>
+              </div>
+              <div class="field">
+                <label>Save To Variable</label>
+                <div class="input mono">
+                  <input v-model="editingRequest.variable_name" placeholder="sales_order_id" />
+                </div>
+              </div>
+            </div>
+            <div class="form-grid two" style="gap: 12px;">
+              <div class="field">
+                <label>Max Latency Assertion (ms)</label>
+                <div class="input">
+                  <input v-model.number="editingRequest.max_latency_ms" type="number" />
+                </div>
+              </div>
+              <div class="field">
+                <label>Response Contains Text (optional)</label>
+                <div class="input mono">
+                  <input v-model="editingRequest.response_contains" placeholder="Substring assertion" />
+                </div>
               </div>
             </div>
           </div>

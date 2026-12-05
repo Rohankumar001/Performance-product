@@ -453,6 +453,47 @@ def get_run(name: str):
 @frappe.whitelist()
 def get_live_stats(run: str):
     _check_access()
+    cached = frappe.cache().get_value(f"perfproof_load_test_{run}")
+    if cached:
+        try:
+            tele = json.loads(cached)
+            totals = tele.get("totals", {})
+            res = tele.get("resources", {})
+            agg = tele.get("aggregate_report", [])
+            return {
+                "name": run,
+                "title": tele.get("title") or "Active Run",
+                "status": tele.get("status") or "Running",
+                "stage": 1,
+                "total_stages": 1,
+                "users": tele.get("active_vus") or tele.get("max_vus") or 0,
+                "elapsed": f"{int(tele.get('elapsed_sec', 0))} s",
+                "p95_write": f"{round((totals.get('p95_ms') or 0) / 1000.0, 2)} s",
+                "rps": totals.get("throughput_rps", 0),
+                "error_pct": f"{totals.get('error_pct', 0)} %",
+                "worker_wait_pct": "0.0 %",
+                "lock_waits": 0,
+                "app_cpu": res.get("cpu_pct", 0),
+                "db_cpu": 0,
+                "workers_util": 0,
+                "queue_backlog": 0,
+                "steps": [
+                    {
+                        "role": "Load User",
+                        "step": row.get("label"),
+                        "users": tele.get("max_vus") or 0,
+                        "count": row.get("samples", 0),
+                        "p50": f"{row.get('median_ms', 0)} ms",
+                        "p95": f"{row.get('p95_ms', 0)} ms",
+                        "errors": row.get("errors", 0),
+                        "sla_passed": (row.get("p95_ms", 0) <= 2000 and row.get("error_pct", 0) <= 1.0),
+                    }
+                    for row in agg
+                ],
+            }
+        except Exception:
+            pass
+
     if not frappe.db.exists("PerfProof Run", run):
         frappe.throw(f"Run {run} not found")
 
@@ -466,28 +507,66 @@ def get_live_stats(run: str):
     )
     current_stage = stages[0] if stages else {}
 
-    steps = frappe.get_all(
-        "PerfProof Step Stat",
-        filters={"run": run, "stage_no": current_stage.get("stage_no", 1)},
-        fields=["role_key as role", "step_key as step", "count", "p50_ms as p50", "p95_ms as p95", "errors"],
-    )
+    if current_stage:
+        steps = frappe.get_all(
+            "PerfProof Step Stat",
+            filters={"run": run, "stage_no": current_stage.get("stage_no", 1)},
+            fields=["role_key as role", "step_key as step", "count", "p50_ms as p50", "p95_ms as p95", "errors"],
+        )
+        for st in steps:
+            st["sla_passed"] = (st.get("p95") or 0) <= 2000 and (st.get("errors") or 0) == 0
+        return {
+            "name": run_doc.name,
+            "title": run_doc.scenario or "Active Run",
+            "status": run_doc.status,
+            "stage": current_stage.get("stage_no", 1),
+            "total_stages": len(stages),
+            "users": current_stage.get("users", 0),
+            "p95_write": f"{round((current_stage.get('p95_ms') or 0) / 1000.0, 2)} s",
+            "rps": current_stage.get("rps", 0),
+            "error_pct": f"{current_stage.get('error_pct', 0)} %",
+            "worker_wait_pct": f"{current_stage.get('queue_wait_pct', 0)} %",
+            "lock_waits": current_stage.get("lock_waits", 0),
+            "app_cpu": current_stage.get("cpu_app_pct", 0),
+            "db_cpu": current_stage.get("cpu_db_pct", 0),
+            "workers_util": 0,
+            "queue_backlog": 0,
+            "steps": steps,
+        }
 
+    summary = json.loads(run_doc.summary_json or "{}")
+    totals = summary.get("totals", {})
+    res = summary.get("resources", {})
+    agg = summary.get("aggregate_report", [])
+    steps = [
+        {
+            "role": "Load User",
+            "step": row.get("label"),
+            "users": run_doc.peak_users_reached or 0,
+            "count": row.get("samples", 0),
+            "p50": f"{row.get('median_ms', 0)} ms",
+            "p95": f"{row.get('p95_ms', 0)} ms",
+            "errors": row.get("errors", 0),
+            "sla_passed": (row.get("p95_ms", 0) <= 2000 and row.get("error_pct", 0) <= 1.0),
+        }
+        for row in agg
+    ]
     return {
         "name": run_doc.name,
-        "title": run_doc.scenario or "Active Run",
+        "title": summary.get("title") or run_doc.scenario or "Run Summary",
         "status": run_doc.status,
-        "stage": current_stage.get("stage_no", 1),
-        "total_stages": 5,
-        "users": current_stage.get("users", 50),
-        "p95_write": f"{round((current_stage.get('p95_ms') or 450) / 1000, 2)} s",
-        "rps": current_stage.get("rps", 120),
-        "error_pct": f"{current_stage.get('error_pct', 0)} %",
-        "worker_wait_pct": f"{current_stage.get('queue_wait_pct', 12)} %",
-        "lock_waits": current_stage.get("lock_waits", 4),
-        "app_cpu": current_stage.get("cpu_app_pct", 42),
-        "db_cpu": current_stage.get("cpu_db_pct", 28),
-        "workers_util": 65,
-        "queue_backlog": 5,
+        "stage": 1,
+        "total_stages": 1,
+        "users": run_doc.peak_users_reached or 0,
+        "p95_write": f"{round((totals.get('p95_ms') or 0) / 1000.0, 2)} s",
+        "rps": totals.get("throughput_rps", 0),
+        "error_pct": f"{totals.get('error_pct', 0)} %",
+        "worker_wait_pct": "0.0 %",
+        "lock_waits": 0,
+        "app_cpu": res.get("cpu_pct", 0),
+        "db_cpu": 0,
+        "workers_util": 0,
+        "queue_backlog": 0,
         "steps": steps,
     }
 
@@ -582,14 +661,19 @@ def stop_run(run: str):
     assert_stage_site()
     _check_access()
 
+    from perfproof.api.load_test import ACTIVE_RUNNERS
+    manager = ACTIVE_RUNNERS.get(run)
+    if manager:
+        manager.stop()
+
     if frappe.db.exists("PerfProof Run", run):
         doc = frappe.get_doc("PerfProof Run", run)
-        doc.status = "Aborted"
-        doc.completed_on = frappe.utils.now_datetime()
+        doc.status = "Stopped"
+        doc.ended_on = frappe.utils.now_datetime()
         doc.save(ignore_permissions=True)
         frappe.db.commit()
 
-    return {"status": "Aborted"}
+    return {"status": "Stopped"}
 
 
 # -------------------------------------------------------------

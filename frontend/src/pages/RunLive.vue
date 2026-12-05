@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '@/api'
+import { addToast } from '@/store'
 import KpiTile from '@/components/KpiTile.vue'
 import VerdictBadge from '@/components/VerdictBadge.vue'
 
@@ -44,7 +45,8 @@ async function pollLiveStats() {
 async function handleStop() {
   if (confirm('Are you sure you want to stop this load test run immediately?')) {
     await api.stopRun(runName)
-    alert('Run stopped.')
+    addToast('warn', 'Run stopped', runName)
+    await pollLiveStats()
   }
 }
 
@@ -59,109 +61,125 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="page">
-    <!-- Run Live Header -->
-    <div class="page-head">
-      <div>
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <h1>{{ runData.name }}</h1>
-          <span class="badge badge-red">
-            ● LIVE
-          </span>
-        </div>
-        <p class="muted small" style="margin-top: 4px;">Stage {{ runData.stage }} of {{ runData.total_stages }} · {{ runData.users }} Virtual Users · Elapsed: {{ runData.elapsed }}</p>
-      </div>
-      <div style="display: flex; gap: 8px;">
-        <button class="btn btn-danger" @click="handleStop">Stop Run</button>
-        <RouterLink to="/reports" class="btn btn-secondary">View Report</RouterLink>
-      </div>
-    </div>
-
-    <!-- Live KPI Row -->
-    <div class="grid-4" style="grid-template-columns: repeat(5, 1fr); margin-bottom: 24px;">
-      <KpiTile title="p95 Write Latency" :value="runData.p95_write" subtitle="Target: ≤ 2.0 s" :status="parseFloat(runData.p95_write) > 2 ? 'warn' : 'normal'" />
-      <KpiTile title="Throughput" :value="`${runData.rps} req/s`" subtitle="Sustained rate" />
-      <KpiTile title="Error Rate" :value="runData.error_pct" subtitle="Target: ≤ 1.0 %" :status="parseFloat(runData.error_pct) > 1 ? 'danger' : 'normal'" />
-      <KpiTile title="Worker Wait %" :value="runData.worker_wait_pct" subtitle="Time queued in nginx" :status="parseFloat(runData.worker_wait_pct) > 30 ? 'warn' : 'normal'" />
-      <KpiTile title="Lock Waits" :value="runData.lock_waits" subtitle="InnoDB row contention" :status="runData.lock_waits > 20 ? 'warn' : 'normal'" />
-    </div>
-
-    <!-- Live Resource Saturation & Steps Table -->
-    <div class="grid-3" style="grid-template-columns: 2fr 1fr; margin-bottom: 24px;">
-      <div class="card">
-        <h2 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 16px;">Active Step Concurrency & SLA Breakdown</h2>
-        <div class="table-container">
-          <table>
-            <thead>
-              <tr>
-                <th>Role & Action</th>
-                <th>Users</th>
-                <th>p50</th>
-                <th>p95</th>
-                <th>Errors</th>
-                <th>SLA (p95)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(s, i) in runData.steps" :key="i">
-                <td><strong>{{ s.role }}</strong> · {{ s.step }}</td>
-                <td>{{ s.users }}</td>
-                <td>{{ s.p50 }}</td>
-                <td><strong>{{ s.p95 }}</strong></td>
-                <td>{{ s.errors }}</td>
-                <td>
-                  <span :style="{ color: s.sla_passed ? '#16a34a' : '#dc2626', fontWeight: 600 }">
-                    {{ s.sla_passed ? '✔ Pass' : '✖ Breached' }}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Resource Saturation -->
-      <div class="card">
-        <h2 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 16px;">Resource Saturation</h2>
-        <div style="margin-bottom: 12px;">
-          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px;">
-            <span>App Server CPU</span>
-            <span>{{ runData.app_cpu }} %</span>
-          </div>
-          <div style="background: #e2e8f0; border-radius: 4px; height: 8px; overflow: hidden;">
-            <div :style="{ width: runData.app_cpu + '%', background: runData.app_cpu > 80 ? '#ef4444' : '#10b981', height: '100%' }"></div>
-          </div>
-        </div>
-
-        <div style="margin-bottom: 12px;">
-          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px;">
-            <span>Database CPU</span>
-            <span>{{ runData.db_cpu }} %</span>
-          </div>
-          <div style="background: #e2e8f0; border-radius: 4px; height: 8px; overflow: hidden;">
-            <div :style="{ width: runData.db_cpu + '%', background: '#3b82f6', height: '100%' }"></div>
-          </div>
-        </div>
-
-        <div style="margin-bottom: 12px;">
-          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px;">
-            <span>Gunicorn Workers Saturation</span>
-            <span>{{ runData.workers_util }} %</span>
-          </div>
-          <div style="background: #e2e8f0; border-radius: 4px; height: 8px; overflow: hidden;">
-            <div :style="{ width: runData.workers_util + '%', background: '#f59e0b', height: '100%' }"></div>
-          </div>
-        </div>
-
+  <div class="page-shell">
+    <div class="page">
+      <div class="page-head">
         <div>
-          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px;">
-            <span>Background Queue Backlog</span>
-            <span>{{ runData.queue_backlog }} %</span>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <h1 class="mono">{{ runData.name }}</h1>
+            <VerdictBadge :verdict="runData.status || 'Running'" />
           </div>
-          <div style="background: #e2e8f0; border-radius: 4px; height: 8px; overflow: hidden;">
-            <div :style="{ width: runData.queue_backlog + '%', background: '#64748b', height: '100%' }"></div>
-          </div>
+          <p class="meta-line">
+            <span>{{ runData.title }}</span>
+            <span class="mid">·</span>
+            <span>Stage {{ runData.stage }} of {{ runData.total_stages }}</span>
+            <span class="mid">·</span>
+            <span>{{ runData.users }} users</span>
+            <span class="mid">·</span>
+            <span>Elapsed {{ runData.elapsed }}</span>
+          </p>
         </div>
+        <div class="head-actions">
+          <RouterLink to="/runs" class="btn btn-secondary">All runs</RouterLink>
+          <button v-if="runData.status === 'Running'" type="button" class="btn btn-danger" @click="handleStop">Stop run</button>
+          <RouterLink to="/reports" class="btn btn-primary">View report</RouterLink>
+        </div>
+      </div>
+
+      <!-- KPI Row -->
+      <div class="kpis">
+        <KpiTile title="p95 write latency" :value="runData.p95_write" subtitle="Target: ≤ 2.0 s" :status="parseFloat(runData.p95_write) > 2 ? 'warn' : 'normal'" />
+        <KpiTile title="Throughput" :value="`${runData.rps} req/s`" subtitle="Sustained rate" />
+        <KpiTile title="Error rate" :value="runData.error_pct" subtitle="Target: ≤ 1.0 %" :status="parseFloat(runData.error_pct) > 1 ? 'danger' : 'normal'" />
+        <KpiTile title="InnoDB lock waits" :value="runData.lock_waits" subtitle="Row contention events" :status="runData.lock_waits > 20 ? 'warn' : 'normal'" />
+      </div>
+
+      <!-- Steps & Resource Saturation -->
+      <div class="grid-main-side">
+        <section class="card">
+          <div class="card-head">
+            <h2>Sampler breakdown</h2>
+            <p>Latency percentiles and error counts per request step.</p>
+          </div>
+          <div v-if="runData.steps && runData.steps.length" style="overflow-x: auto;">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Role &amp; step</th>
+                  <th class="r">Users</th>
+                  <th class="r">p50</th>
+                  <th class="r">p95</th>
+                  <th class="r">Errors</th>
+                  <th class="r">SLA</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(s, i) in runData.steps" :key="i">
+                  <td><strong>{{ s.role }}</strong> · {{ s.step }}</td>
+                  <td class="num r">{{ s.users }}</td>
+                  <td class="num r">{{ s.p50 }}</td>
+                  <td class="num r"><strong>{{ s.p95 }}</strong></td>
+                  <td class="num r">{{ s.errors }}</td>
+                  <td class="r">
+                    <span class="badge" :class="s.sla_passed ? 'badge-green' : 'badge-red'">
+                      {{ s.sla_passed ? 'Pass' : 'Breached' }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="card-body" style="text-align: center; padding: 36px 20px;">
+            <p class="muted">No step breakdown recorded for this run.</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Resource saturation</h2>
+          </div>
+          <div class="card-body stack" style="gap: 14px;">
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
+                <span>App server CPU</span>
+                <span class="num muted">{{ runData.app_cpu }}%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" :class="runData.app_cpu > 80 ? 'red' : 'green'" :style="{ width: Math.min(100, runData.app_cpu) + '%' }"></div>
+              </div>
+            </div>
+
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
+                <span>Database CPU</span>
+                <span class="num muted">{{ runData.db_cpu }}%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" :style="{ width: Math.min(100, runData.db_cpu) + '%' }"></div>
+              </div>
+            </div>
+
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
+                <span>Gunicorn worker wait</span>
+                <span class="num muted">{{ runData.worker_wait_pct }}</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill amber" :style="{ width: Math.min(100, parseFloat(runData.worker_wait_pct) || 0) + '%' }"></div>
+              </div>
+            </div>
+
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px;">
+                <span>Queue backlog</span>
+                <span class="num muted">{{ runData.queue_backlog }}%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" :style="{ width: Math.min(100, runData.queue_backlog) + '%' }"></div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </div>

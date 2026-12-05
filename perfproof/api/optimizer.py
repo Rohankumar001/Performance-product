@@ -89,9 +89,17 @@ def apply_index(query_id: str, doctype: str = None, index_name: str = None, ddl:
             frappe.db.sql(approved_ddl)
             frappe.db.commit()
         except Exception as e:
-            # If error is duplicate key, ignore
-            if "Duplicate key" not in str(e):
+            err_lower = str(e).lower()
+            if "duplicate key" not in err_lower and "already exists" not in err_lower:
                 frappe.log_error(title="apply_index failed", message=str(e))
+                return {
+                    "success": False,
+                    "query_id": query_id,
+                    "index_name": target_idx,
+                    "doctype": fix["doctype"],
+                    "error": str(e),
+                    "message": f"Failed to apply index {target_idx} on {target_table}: {e}",
+                }
 
     # Measure new duration if possible
     after_ms = fix["after_ms"]

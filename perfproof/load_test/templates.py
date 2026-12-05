@@ -30,7 +30,7 @@ TEMPLATES = [
                 "id": "step_customer",
                 "name": "Customer Lookup Sampler",
                 "method": "GET",
-                "endpoint": "/api/resource/Customer/Test Customer",
+                "endpoint": "/api/resource/Customer/PerfProof Customer 01",
                 "payload": "{}",
                 "headers": '{"Content-Type": "application/json"}',
                 "extract_variable": "",
@@ -44,12 +44,12 @@ TEMPLATES = [
                 "endpoint": "/api/resource/Sales Order",
                 "payload": (
                     '{\n'
-                    '  "customer": "Test Customer",\n'
-                    '  "company": "Pre production Setup",\n'
-                    '  "delivery_date": "2026-11-15",\n'
+                    '  "customer": "PerfProof Customer 01",\n'
+                    '  "company": "PerfProof Test Company",\n'
+                    '  "delivery_date": "2026-12-31",\n'
                     '  "items": [\n'
                     '    {\n'
-                    '      "item_code": "TEST-ITEM-01",\n'
+                    '      "item_code": "PERF-ITEM-001",\n'
                     '      "qty": 1,\n'
                     '      "rate": 250.0\n'
                     '    }\n'
@@ -96,12 +96,12 @@ TEMPLATES = [
                 "endpoint": "/api/resource/Sales Order",
                 "payload": (
                     '{\n'
-                    '  "customer": "Test Customer",\n'
-                    '  "company": "Pre production Setup",\n'
-                    '  "delivery_date": "2026-11-20",\n'
+                    '  "customer": "PerfProof Customer 01",\n'
+                    '  "company": "PerfProof Test Company",\n'
+                    '  "delivery_date": "2026-12-31",\n'
                     '  "items": [\n'
                     '    {\n'
-                    '      "item_code": "TEST-ITEM-01",\n'
+                    '      "item_code": "PERF-ITEM-001",\n'
                     '      "qty": 2,\n'
                     '      "rate": 150.0\n'
                     '    }\n'

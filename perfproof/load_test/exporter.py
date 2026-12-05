@@ -47,6 +47,42 @@ class ResultExporter:
         return output.getvalue()
 
     @staticmethod
+    def to_jtl(run_data: Dict[str, Any]) -> str:
+        """Convert raw request samples into standard Apache JMeter .jtl CSV format."""
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow([
+            "timeStamp", "elapsed", "label", "responseCode", "responseMessage",
+            "threadName", "dataType", "success", "failureMessage",
+            "bytes", "sentBytes", "grpThreads", "allThreads", "URL", "Latency"
+        ])
+        max_vus = run_data.get("max_vus", 1)
+        for s in run_data.get("view_results_tree", []):
+            ts_ms = int(float(s.get("start_ts", 0)) * 1000)
+            elapsed_ms = int(round(float(s.get("latency_ms", 0))))
+            code = s.get("status_code", 0)
+            ok = bool(s.get("success", False))
+            req_payload = s.get("request_payload") or s.get("payload") or ""
+            writer.writerow([
+                ts_ms,
+                elapsed_ms,
+                s.get("label") or s.get("sampler_name") or "HTTP Request",
+                code,
+                "OK" if ok else (s.get("error_msg") or "Error"),
+                f"Thread Group 1-{s.get('vu_id', 1)}",
+                "text",
+                "true" if ok else "false",
+                "" if ok else (s.get("error_msg") or ""),
+                s.get("bytes_received", 0),
+                len(str(req_payload).encode("utf-8")),
+                s.get("active_vus", 1),
+                max_vus,
+                s.get("url", ""),
+                elapsed_ms,
+            ])
+        return output.getvalue()
+
+    @staticmethod
     def to_json(run_data: Dict[str, Any]) -> str:
         """Export full telemetry and results tree as formatted JSON."""
         return json.dumps(run_data, indent=2)
@@ -174,15 +210,13 @@ class ResultExporter:
 @frappe.whitelist()
 def export_run_csv(run_id: str):
     """Return CSV formatted string of run aggregate report."""
-    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
-    data = json.loads(cached) if cached else {}
-    return ResultExporter.to_csv(data)
+    from perfproof.api.load_test import _load_run_telemetry
+    return ResultExporter.to_csv(_load_run_telemetry(run_id))
 
 
 @frappe.whitelist()
 def export_run_html(run_id: str):
     """Return standalone HTML dashboard."""
-    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
-    data = json.loads(cached) if cached else {}
-    return ResultExporter.to_html(data)
+    from perfproof.api.load_test import _load_run_telemetry
+    return ResultExporter.to_html(_load_run_telemetry(run_id))
 

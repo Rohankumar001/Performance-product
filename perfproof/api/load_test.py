@@ -1,7 +1,8 @@
 """Frappe API methods for JMeter-style Load Testing."""
 
+import copy
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 import frappe
 from frappe import _
 from perfproof.load_test.templates import TEMPLATES
@@ -11,10 +12,75 @@ from perfproof.load_test.runner import LoadTestExecutionManager
 ACTIVE_RUNNERS = {}
 
 
+def _load_run_telemetry(run_id: str) -> dict:
+    """Resolve run telemetry from cache first, falling back to PerfProof Run DB record."""
+    if not run_id:
+        return {}
+    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
+    if cached:
+        try:
+            return json.loads(cached)
+        except Exception:
+            pass
+
+    if frappe.db.exists("PerfProof Run", run_id):
+        doc = frappe.get_doc("PerfProof Run", run_id)
+        summary = json.loads(doc.summary_json or "{}")
+        agg = summary.get("aggregate_report", [])
+        return {
+            "run_id": doc.name,
+            "title": summary.get("title") or doc.scenario or "Performance Test",
+            "status": doc.status,
+            "total_samples": sum(s.get("samples", 0) for s in agg),
+            "aggregate_report": agg,
+            "totals": summary.get("totals", {}),
+            "resources": summary.get("resources", {}),
+            "time_series": summary.get("time_series", []),
+            "run_config": summary.get("run_config", {}),
+            "view_results_tree": summary.get("view_results_tree", []),
+        }
+    return {}
+
+
 @frappe.whitelist()
 def get_templates():
-    """Return pre-configured ERPNext and Frappe load testing templates."""
-    return TEMPLATES
+    """Return pre-configured ERPNext and Frappe load testing templates hydrated with live site defaults."""
+    templates = copy.deepcopy(TEMPLATES)
+    try:
+        company = (
+            frappe.db.get_single_value("Global Defaults", "default_company")
+            or frappe.db.get_value("Company", {}, "name")
+        )
+        customer = (
+            frappe.db.get_value("Customer", {"customer_name": ["like", "PerfProof Customer %"]}, "name")
+            or frappe.db.get_value("Customer", {}, "name")
+        )
+        item = (
+            frappe.db.get_value("Item", {"item_code": ["like", "PERF-ITEM-%"], "disabled": 0}, "name")
+            or frappe.db.get_value("Item", {"is_sales_item": 1, "disabled": 0}, "name")
+        )
+        delivery_date = (datetime.now() + timedelta(days=7)).strftime("%Y-%m-%d")
+
+        for tpl in templates:
+            for s in tpl.get("samplers", []):
+                if customer and "Customer/" in (s.get("endpoint") or ""):
+                    s["endpoint"] = f"/api/resource/Customer/{customer}"
+                if s.get("method") == "POST" and "Sales Order" in (s.get("endpoint") or ""):
+                    try:
+                        payload = json.loads(s.get("payload") or "{}")
+                        if customer:
+                            payload["customer"] = customer
+                        if company:
+                            payload["company"] = company
+                        payload["delivery_date"] = delivery_date
+                        if item and isinstance(payload.get("items"), list) and payload["items"]:
+                            payload["items"][0]["item_code"] = item
+                        s["payload"] = json.dumps(payload, indent=2)
+                    except Exception:
+                        pass
+    except Exception:
+        pass
+    return templates
 
 
 @frappe.whitelist()
@@ -26,6 +92,18 @@ def list_plans():
         order_by="modified desc",
     )
     return scenarios
+
+
+@frappe.whitelist()
+def get_plan(name: str):
+    """Retrieve full scenario JSON for a saved test plan."""
+    if not frappe.db.exists("PerfProof Scenario", name):
+        frappe.throw(_("Saved plan {0} not found").format(name))
+    doc = frappe.get_doc("PerfProof Scenario", name)
+    plan = json.loads(doc.scenario_json or "{}")
+    if not plan.get("title"):
+        plan["title"] = doc.title
+    return plan
 
 
 @frappe.whitelist()
@@ -82,28 +160,10 @@ def start_load_test(plan_data: str | dict):
 @frappe.whitelist()
 def get_run_status(run_id: str):
     """Fetch real-time telemetry, JMeter aggregate report, and view results tree."""
-    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
-    if cached:
-        try:
-            return json.loads(cached)
-        except Exception:
-            pass
-
-    # Check database if run has completed and cache expired
-    if frappe.db.exists("PerfProof Run", run_id):
-        doc = frappe.get_doc("PerfProof Run", run_id)
-        summary = json.loads(doc.summary_json or "{}")
-        return {
-            "run_id": doc.name,
-            "status": doc.status,
-            "total_samples": sum(s.get("samples", 0) for s in summary.get("aggregate_report", [])),
-            "aggregate_report": summary.get("aggregate_report", []),
-            "totals": summary.get("totals", {}),
-            "resources": summary.get("resources", {}),
-            "view_results_tree": [],
-        }
-
-    return {"status": "Unknown", "run_id": run_id, "aggregate_report": [], "totals": {}}
+    data = _load_run_telemetry(run_id)
+    if data:
+        return data
+    return {"status": "Unknown", "run_id": run_id, "aggregate_report": [], "totals": {}, "view_results_tree": []}
 
 
 @frappe.whitelist()
@@ -136,17 +196,23 @@ def get_api_catalogue(connection_name: str = "Local Bench (pp.localhost)"):
 def export_run_csv(run_id: str):
     """Return CSV formatted string of run aggregate report."""
     from perfproof.load_test.exporter import ResultExporter
-    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
-    data = json.loads(cached) if cached else {}
+    data = _load_run_telemetry(run_id)
     return ResultExporter.to_csv(data)
+
+
+@frappe.whitelist()
+def export_run_jtl(run_id: str):
+    """Return Apache JMeter JTL CSV formatted raw sample log."""
+    from perfproof.load_test.exporter import ResultExporter
+    data = _load_run_telemetry(run_id)
+    return ResultExporter.to_jtl(data)
 
 
 @frappe.whitelist()
 def export_run_html(run_id: str):
     """Return standalone HTML dashboard."""
     from perfproof.load_test.exporter import ResultExporter
-    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
-    data = json.loads(cached) if cached else {}
+    data = _load_run_telemetry(run_id)
     return ResultExporter.to_html(data)
 
 
@@ -161,18 +227,9 @@ def generate_ai_plan(prompt: str):
 def get_ai_diagnostics(run_id: str):
     """Perform post-run bottleneck analysis and root-cause diagnostics."""
     from perfproof.load_test.ai_diagnostics import analyze_run_performance
-    cached = frappe.cache().get_value(f"perfproof_load_test_{run_id}")
-    if cached:
-        try:
-            telemetry = json.loads(cached)
-            return analyze_run_performance(telemetry)
-        except Exception:
-            pass
-
-    if frappe.db.exists("PerfProof Run", run_id):
-        doc = frappe.get_doc("PerfProof Run", run_id)
-        summary = json.loads(doc.summary_json or "{}")
-        return analyze_run_performance(summary)
+    telemetry = _load_run_telemetry(run_id)
+    if telemetry:
+        return analyze_run_performance(telemetry)
 
     return {
         "verdict": "UNKNOWN",

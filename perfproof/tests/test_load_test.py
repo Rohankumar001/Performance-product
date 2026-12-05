@@ -237,4 +237,68 @@ class TestJMeterLoadTest(unittest.TestCase):
         self.assertTrue(len(res["findings"]) > 0)
         self.assertTrue(len(res["recommendations"]) > 0)
 
+    def test_jmeter_percentile_jtl_and_jsonpath_array(self):
+        """Verify JMeter-style percentile interpolation, array JSONPath, and JTL export."""
+        import time
+        from perfproof.load_test.exporter import ResultExporter
+
+        mgr = LoadTestExecutionManager({
+            "title": "Percentile & JTL Check",
+            "thread_group": {"virtual_users": 1, "ramp_up_sec": 0, "duration_sec": 5, "iterations": 1},
+            "samplers": [],
+        })
+        t0 = time.time() - 1.0
+        mgr.start_time = t0
+        mgr.end_time = t0 + 1.0
+        mgr.samples = [
+            {
+                "label": "Create Item",
+                "sampler_name": "Create Item",
+                "method": "POST",
+                "url": "http://pp.localhost:8004/api/resource/Item",
+                "status_code": 200,
+                "latency_ms": 10.0,
+                "success": True,
+                "error_msg": "",
+                "bytes_received": 256,
+                "vu_id": 1,
+                "active_vus": 1,
+                "start_ts": t0,
+                "end_ts": t0 + 0.01,
+                "request_payload": '{"item_code":"A"}',
+            },
+            {
+                "label": "Create Item",
+                "sampler_name": "Create Item",
+                "method": "POST",
+                "url": "http://pp.localhost:8004/api/resource/Item",
+                "status_code": 200,
+                "latency_ms": 100.0,
+                "success": True,
+                "error_msg": "",
+                "bytes_received": 256,
+                "vu_id": 1,
+                "active_vus": 1,
+                "start_ts": t0 + 0.5,
+                "end_ts": t0 + 1.0,
+                "request_payload": '{"item_code":"B"}',
+            },
+        ]
+
+        rep = mgr.generate_aggregate_report()
+        row = rep["aggregate_table"][0]
+        self.assertEqual(row["median_ms"], 55.0)
+        self.assertEqual(row["p90_ms"], 91.0)
+        self.assertEqual(row["p95_ms"], 95.5)
+        self.assertEqual(row["throughput_rps"], 2.0)
+
+        # Array index extraction
+        extracted = mgr._extract_json_path({"data": [{"name": "SO-001"}, {"name": "SO-002"}]}, "data[1].name")
+        self.assertEqual(extracted, "SO-002")
+
+        # JTL export format
+        jtl = ResultExporter.to_jtl({"max_vus": 1, "view_results_tree": mgr.samples})
+        self.assertIn("timeStamp,elapsed,label,responseCode", jtl)
+        self.assertIn("Create Item,200,OK,Thread Group 1-1,text,true", jtl)
+
 

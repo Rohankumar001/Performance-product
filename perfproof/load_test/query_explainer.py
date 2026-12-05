@@ -126,18 +126,58 @@ def explain_query_live(sql_query: str) -> Dict[str, Any]:
 
 
 def get_slow_queries_report(run_id: Optional[str] = None) -> List[Dict[str, Any]]:
-    """Return slow queries with live EXPLAIN plans and index recommendations."""
-    analyzed_queries = []
+    """Return recorded slow queries for the run if present, plus live EXPLAIN schema audits."""
+    analyzed_queries: List[Dict[str, Any]] = []
+
+    if run_id:
+        try:
+            recorded = frappe.get_all(
+                "PerfProof Query Stat",
+                filters={"run": run_id},
+                fields=["name", "doctype", "sql_text", "calls", "avg_ms", "p95_ms", "rows_examined"],
+                order_by="avg_ms desc",
+                limit=10,
+            )
+            for row in recorded:
+                sql_txt = row.get("sql_text") or ""
+                explain_res = explain_query_live(sql_txt) if sql_txt.strip().lower().startswith("select") else {}
+                avg_ms = round(float(row.get("avg_ms") or 0.0), 1)
+                analyzed_queries.append({
+                    "id": row.get("name"),
+                    "title": f"Recorded Slow Query on {row.get('doctype') or 'Database'}",
+                    "doctype": row.get("doctype") or "Database",
+                    "duration_ms": avg_ms,
+                    "measured_in_run": True,
+                    "source": "Recorded Run Query Stat",
+                    "sql": sql_txt,
+                    "severity": "CRITICAL" if avg_ms > 500 else "WARNING",
+                    "root_cause": "; ".join(explain_res.get("issues", [])) or f"Executed {row.get('calls', 1)} times at avg {avg_ms} ms.",
+                    "recommended_index": explain_res.get("recommended_index", ""),
+                    "estimated_speedup": explain_res.get("estimated_speedup", "Measured"),
+                    "concurrency_impact": f"Examined ~{row.get('rows_examined', 0)} rows across {row.get('calls', 1)} calls during run {run_id}.",
+                    "explain_plan": explain_res.get("explain_plan", []),
+                    "issues": explain_res.get("issues", []),
+                    "total_rows": explain_res.get("total_rows_examined", row.get("rows_examined", 0)),
+                    "has_full_table_scan": explain_res.get("has_full_table_scan", False),
+                    "has_filesort": explain_res.get("has_filesort", False),
+                })
+        except Exception:
+            pass
+
+    if analyzed_queries:
+        return analyzed_queries
 
     for item in BENCHMARK_SLOW_QUERIES:
-        # Run real EXPLAIN on live database
+        # Run real EXPLAIN on live database schema
         explain_res = explain_query_live(item["sql"])
-        
+
         analyzed_queries.append({
             "id": item["id"],
             "title": item["title"],
             "doctype": item["doctype"],
             "duration_ms": item["duration_ms"],
+            "measured_in_run": False,
+            "source": "Schema EXPLAIN Audit (Baseline)",
             "sql": item["sql"],
             "severity": item["severity"],
             "root_cause": item["root_cause"],

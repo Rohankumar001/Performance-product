@@ -2,14 +2,14 @@ import { reactive } from 'vue'
 
 export const themeState = reactive({
   mode: 'light',
-  accent: 'indigo'
+  accent: 'indigo',
 })
 
 export const ACCENTS = [
-  { id: 'indigo', name: 'Electric Indigo', hex: '#3b82f6' },
-  { id: 'emerald', name: 'Emerald Velocity', hex: '#10b981' },
-  { id: 'violet', name: 'Cyber Violet', hex: '#8b5cf6' },
-  { id: 'amber', name: 'Amber Core', hex: '#f59e0b' }
+  { id: 'indigo', name: 'Royal Indigo', hex: '#2563EB' },
+  { id: 'emerald', name: 'Emerald', hex: '#059669' },
+  { id: 'violet', name: 'Violet', hex: '#7C3AED' },
+  { id: 'amber', name: 'Amber', hex: '#D97706' },
 ]
 
 export function initTheme() {
@@ -43,4 +43,3 @@ function applyTheme(mode, accent) {
     document.documentElement.setAttribute('data-accent', accent)
   }
 }
-

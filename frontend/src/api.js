@@ -59,7 +59,7 @@ export const api = {
       require_phone: require_phone ? 1 : 0,
       prompt
     }),
-  provisionPrerequisites: (scenario, target_users, connection_name, target_customers, target_items, create_address, create_phone, prompt) =>
+  provisionPrerequisites: (scenario, target_users, connection_name, target_customers, target_items, create_address, create_phone, prompt, task_id) =>
     callApi('prerequisites.provision_prerequisites', {
       scenario,
       target_users,
@@ -68,9 +68,10 @@ export const api = {
       target_items,
       create_address: create_address ? 1 : 0,
       create_phone: create_phone ? 1 : 0,
-      prompt
+      prompt,
+      task_id
     }),
-  validateAndProvision: (scenario, target_users, connection_name, target_customers, target_items, require_address, require_phone, prompt) =>
+  validateAndProvision: (scenario, target_users, connection_name, target_customers, target_items, require_address, require_phone, prompt, task_id) =>
     callApi('prerequisites.validate_and_provision', {
       scenario,
       target_users,
@@ -79,8 +80,11 @@ export const api = {
       target_items,
       require_address: require_address ? 1 : 0,
       require_phone: require_phone ? 1 : 0,
-      prompt
+      prompt,
+      task_id
     }),
+  getProvisionProgress: (task_id) =>
+    callApi('prerequisites.get_provision_progress', { task_id }),
   parsePrerequisites: (prompt) =>
     callApi('prerequisites.parse_prerequisites', { prompt }),
   cleanupPrerequisites: (connection_name) =>
@@ -89,6 +93,7 @@ export const api = {
   // JMeter-Style Load Testing & Complete Suite
   getLoadTestTemplates: () => callApi('load_test.get_templates'),
   listLoadTestPlans: () => callApi('load_test.list_plans'),
+  getLoadTestPlan: (name) => callApi('load_test.get_plan', { name }),
   saveLoadTestPlan: (plan_data) => callApi('load_test.save_plan', { plan_data }),
   startLoadTest: (plan_data) => callApi('load_test.start_load_test', { plan_data }),
   getLoadTestStatus: (run_id) => callApi('load_test.get_run_status', { run_id }),
@@ -96,6 +101,7 @@ export const api = {
   runVABTSuite: (connection_name) => callApi('load_test.run_vabt_suite', { connection_name }),
   getAPICatalogue: (connection_name) => callApi('load_test.get_api_catalogue', { connection_name }),
   exportRunCSV: (run_id) => callApi('load_test.export_run_csv', { run_id }),
+  exportRunJTL: (run_id) => callApi('load_test.export_run_jtl', { run_id }),
   exportRunHTML: (run_id) => callApi('load_test.export_run_html', { run_id }),
   generateAIPlan: (prompt) => callApi('load_test.generate_ai_plan', { prompt }),
   getAIDiagnostics: (run_id) => callApi('load_test.get_ai_diagnostics', { run_id }),
